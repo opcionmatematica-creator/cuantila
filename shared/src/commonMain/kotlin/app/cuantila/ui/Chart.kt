@@ -1,0 +1,258 @@
+package app.cuantila.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.sp
+import app.cuantila.math.Continuous
+import app.cuantila.math.Discrete
+import app.cuantila.math.Fmt
+import app.cuantila.math.Model
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToLong
+
+private class Frame(val xMin: Double, val xMax: Double, val yMax: Double)
+
+/** Pasos “redondos” para las marcas de los ejes. */
+private fun niceTicks(lo: Double, hi: Double, target: Int = 5): List<Double> {
+    if (!(hi > lo)) return listOf(lo)
+    val raw = (hi - lo) / target
+    val mag = 10.0.pow(floor(log10(raw)))
+    val step = listOf(1.0, 2.0, 2.5, 5.0, 10.0).map { it * mag }.first { it >= raw }
+    val out = mutableListOf<Double>()
+    var t = ceil(lo / step) * step
+    while (t <= hi + step * 1e-9) { out += if (abs(t) < step * 1e-9) 0.0 else t; t += step }
+    return out
+}
+
+private fun continuousFrame(m: Continuous, extra: List<Double>): Frame {
+    var qlo = m.quantile(0.002)
+    var qhi = m.upperQuantile(0.002)
+    val span0 = qhi - qlo
+    if (m.lo.isFinite() && qlo - m.lo < 0.25 * span0) qlo = m.lo
+    if (m.hi.isFinite() && m.hi - qhi < 0.25 * span0) qhi = m.hi
+    val span = qhi - qlo
+    for (e in extra) if (e.isFinite() && e > qlo - 1.5 * span && e < qhi + 1.5 * span) {
+        qlo = min(qlo, e); qhi = max(qhi, e)
+    }
+    if (m.lo.isFinite()) qlo = max(qlo, m.lo)
+    if (m.hi.isFinite()) qhi = min(qhi, m.hi)
+    if (!(qhi > qlo)) { qlo -= 1; qhi += 1 }
+    val ys = (0..200).map { m.pdf(qlo + (qhi - qlo) * it / 200.0) }.filter { it.isFinite() }.sorted()
+    val p90 = ys.getOrElse((ys.size * 0.9).toInt()) { 1.0 }
+    val yMax = min(ys.lastOrNull() ?: 1.0, 4 * p90).takeIf { it > 0 } ?: 1.0
+    return Frame(qlo, qhi, yMax * 1.08)
+}
+
+private fun discreteFrame(m: Discrete, extra: List<Double>): Frame {
+    var k0 = m.quantile(0.0005)
+    var k1 = m.quantile(0.9995)
+    for (e in extra) if (e.isFinite()) {
+        val k = e.roundToLong()
+        val span = max(5L, k1 - k0)
+        if (k > k0 - span && k < k1 + span) { k0 = min(k0, k); k1 = max(k1, k) }
+    }
+    k0 = max(k0, m.lo)
+    if (m.hi != Long.MAX_VALUE) k1 = min(k1, m.hi)
+    if (k1 - k0 > 400) k1 = k0 + 400
+    var yMax = 0.0
+    for (k in k0..k1) yMax = max(yMax, m.pmfInt(k))
+    return Frame(k0 - 0.5, k1 + 0.5, (if (yMax > 0) yMax else 1.0) * 1.08)
+}
+
+@Composable
+fun DistChart(
+    model: Model,
+    region: Region,
+    extra: List<Double>,
+    onPick: (Double) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val measurer = rememberTextMeasurer()
+    var tapped by remember(model) { mutableStateOf<Double?>(null) }
+    val frame = remember(model, extra) {
+        when (model) {
+            is Continuous -> continuousFrame(model, extra)
+            is Discrete -> discreteFrame(model, extra)
+        }
+    }
+    val labelStyle = TextStyle(fontSize = 11.sp, color = Palette.axisText)
+    val tipStyle = TextStyle(fontSize = 13.sp, color = Color.White)
+
+    Canvas(
+        modifier.pointerInput(model, frame) {
+            detectTapGestures { pos ->
+                val left = 56.dp2px(this.density); val right = size.width - 12f
+                if (pos.x < left || pos.x > right) return@detectTapGestures
+                val v = frame.xMin + (pos.x - left) / (right - left) * (frame.xMax - frame.xMin)
+                val picked = if (model is Discrete) kotlin.math.round(v) else v
+                tapped = picked
+                onPick(picked)
+            }
+        }
+    ) {
+        val left = 56.dp2px(density)
+        val top = 40f
+        val right = size.width - 12f
+        val bottom = size.height - 44f
+        val w = right - left
+        val h = bottom - top
+        if (w <= 10 || h <= 10) return@Canvas
+        fun px(x: Double) = (left + (x - frame.xMin) / (frame.xMax - frame.xMin) * w).toFloat()
+        fun py(y: Double) = (bottom - min(y, frame.yMax) / frame.yMax * h).toFloat()
+
+        // Ejes
+        drawLine(Palette.axis, Offset(left, top), Offset(left, bottom), 2f)
+        drawLine(Palette.axis, Offset(left, bottom), Offset(right, bottom), 2f)
+        for (t in niceTicks(0.0, frame.yMax, 4)) {
+            val y = py(t)
+            drawLine(Palette.axis, Offset(left - 8f, y), Offset(left, y), 2f)
+            val txt = measurer.measure(Fmt.axis(t), labelStyle)
+            rotate(-90f, Offset(left - 14f, y)) {
+                drawText(txt, topLeft = Offset(left - 14f - txt.size.width / 2f, y - txt.size.height))
+            }
+        }
+        val xTicks = if (model is Discrete) {
+            niceTicks(frame.xMin + 0.5, frame.xMax - 0.5, 6).filter { it == floor(it) }
+        } else niceTicks(frame.xMin, frame.xMax, 5)
+        for (t in xTicks) {
+            val x = px(t)
+            if (x < left - 1 || x > right + 1) continue
+            drawLine(Palette.axis, Offset(x, bottom), Offset(x, bottom + 8f), 2f)
+            val txt = measurer.measure(Fmt.axis(t), labelStyle)
+            drawText(txt, topLeft = Offset(x - txt.size.width / 2f, bottom + 10f))
+        }
+        val yTitle = measurer.measure(if (model is Discrete) "P(X=x)" else "f(x)", labelStyle)
+        rotate(-90f, Offset(14f, top + h / 2)) {
+            drawText(yTitle, topLeft = Offset(14f - yTitle.size.width / 2f, top + h / 2 - yTitle.size.height / 2f))
+        }
+
+        when (model) {
+            is Continuous -> drawContinuous(model, frame, region, ::px, ::py, bottom)
+            is Discrete -> drawDiscrete(model, frame, region, ::px, ::py, bottom, w, tapped)
+        }
+
+        // Valor tocado
+        tapped?.let { v ->
+            if (v < frame.xMin || v > frame.xMax) return@let
+            val text = when (model) {
+                is Discrete -> "P(X=${v.toLong()}) = ${Fmt.num(model.pmfInt(v.toLong()))}"
+                is Continuous -> "x = ${Fmt.num(v, 4)}   f(x) = ${Fmt.num(model.pdf(v), 4)}"
+            }
+            val tl = measurer.measure(text, tipStyle)
+            val bx = (px(v) - tl.size.width / 2f - 12f).coerceIn(left, right - tl.size.width - 24f)
+            drawRoundRect(
+                Palette.tooltip, Offset(bx, 0f), Size(tl.size.width + 24f, tl.size.height + 12f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f, 10f),
+            )
+            drawText(tl, topLeft = Offset(bx + 12f, 6f))
+            if (model is Continuous) {
+                drawLine(Palette.tooltip, Offset(px(v), py(model.pdf(v))), Offset(px(v), bottom), 2f)
+            }
+        }
+    }
+}
+
+private fun Int.dp2px(density: Float) = this * density
+
+private fun DrawScope.drawContinuous(
+    m: Continuous, f: Frame, region: Region,
+    px: (Double) -> Float, py: (Double) -> Float, bottom: Float,
+) {
+    val n = 400
+    val xs = DoubleArray(n + 1) { f.xMin + (f.xMax - f.xMin) * it / n }
+    fun inRegion(x: Double) = when (region) {
+        is Region.Interval -> x >= region.a && x <= region.b
+        is Region.Tails -> x <= -region.c || x >= region.c
+        else -> false
+    }
+    // Área sombreada: se recorta exactamente en las cotas
+    val cuts = when (region) {
+        is Region.Interval -> listOf(region.a, region.b)
+        is Region.Tails -> listOf(-region.c, region.c)
+        else -> emptyList()
+    }.filter { it > f.xMin && it < f.xMax }
+    val all = (xs.toList() + cuts).sorted()
+    var path: Path? = null
+    var lastX = 0.0
+    for (x in all) {
+        val y = m.pdf(x).let { if (it.isFinite()) it else f.yMax }
+        if (inRegion(x)) {
+            if (path == null) { path = Path().apply { moveTo(px(x), bottom); lineTo(px(x), py(y)) } }
+            else path.lineTo(px(x), py(y))
+            lastX = x
+        } else if (path != null) {
+            path.lineTo(px(lastX), bottom); path.close()
+            drawPath(path, Palette.shade); path = null
+        }
+    }
+    path?.let { it.lineTo(px(lastX), bottom); it.close(); drawPath(it, Palette.shade) }
+
+    val curve = Path()
+    xs.forEachIndexed { i, x ->
+        val y = m.pdf(x).let { if (it.isFinite()) it else f.yMax }
+        if (i == 0) curve.moveTo(px(x), py(y)) else curve.lineTo(px(x), py(y))
+    }
+    drawPath(curve, Palette.curve, style = Stroke(width = 5f))
+}
+
+private fun DrawScope.drawDiscrete(
+    m: Discrete, f: Frame, region: Region,
+    px: (Double) -> Float, py: (Double) -> Float, bottom: Float, width: Float, tapped: Double?,
+) {
+    val k0 = (f.xMin + 0.5).toLong()
+    val k1 = (f.xMax - 0.5).toLong()
+    val count = (k1 - k0 + 1).coerceAtLeast(1)
+    val barW = (width / count * 0.55f).coerceAtLeast(1.5f)
+    for (k in k0..k1) {
+        val p = m.pmfInt(k)
+        if (p <= 0) continue
+        val sel = region is Region.Ints && k >= region.k0 && k <= region.k1
+        val cx = px(k.toDouble())
+        val color = if (sel) Palette.shadeSolid else Palette.bar
+        drawRect(color, Offset(cx - barW / 2, py(p)), Size(barW, bottom - py(p)))
+        if (tapped != null && tapped.toLong() == k) {
+            drawRect(Palette.tooltip, Offset(cx - barW / 2, py(p)), Size(barW, bottom - py(p)), style = Stroke(4f))
+        }
+    }
+}
+
+object Palette {
+    val appBar = Color(0xFF1B2125)
+    val background = Color(0xFFF6F7F7)
+    val field = Color(0xFFEFEFEF)
+    val fieldBorder = Color(0xFFBDBDBD)
+    val input = Color(0xFF00C4C8)
+    val output = Color(0xFFFA8F92)
+    val bar = Color(0xFF009B96)
+    val curve = Color(0xFF00807C)
+    val shade = Color(0xB3FA8F92)
+    val shadeSolid = Color(0xFFF07A7E)
+    val axis = Color(0xFF555555)
+    val axisText = Color(0xFF333333)
+    val tooltip = Color(0xFF263238)
+    val bottomBar = Color(0xFFEDEFF0)
+    val accent = Color(0xFFE5585D)
+}
