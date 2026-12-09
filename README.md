@@ -50,4 +50,6 @@ With a free Apple ID the app runs on your own iPhone for 7 days; TestFlight and 
 - `androidApp/` — Android activity and icon. `iosApp/` — iOS app (SwiftUI hosting Compose).
 - `design/logo.svg` — logo. `tools/` — numerical verification and iOS icon generator.
 
+## License
+Cuantila is released under the [MIT License](LICENSE).
 MathJax 3.2.2 is bundled under the Apache 2.0 license (`shared/src/commonMain/composeResources/files/MATHJAX-LICENSE.txt`).
