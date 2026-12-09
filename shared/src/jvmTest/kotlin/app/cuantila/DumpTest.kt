@@ -10,13 +10,17 @@ import kotlin.test.Test
 class DumpTest {
     private val cases = mapOf(
         "beta" to listOf(doubleArrayOf(2.0, 3.0), doubleArrayOf(0.5, 0.5)),
+        "cauchy" to listOf(doubleArrayOf(0.0, 1.0), doubleArrayOf(3.0, 0.5)),
+        "unif" to listOf(doubleArrayOf(0.0, 1.0), doubleArrayOf(-2.0, 5.0)),
+        "bern" to listOf(doubleArrayOf(0.3)),
+        "dunif" to listOf(doubleArrayOf(1.0, 6.0), doubleArrayOf(-3.0, 10.0)),
         "chisq" to listOf(doubleArrayOf(5.0), doubleArrayOf(1.0)),
         "exp" to listOf(doubleArrayOf(1.0), doubleArrayOf(0.2)),
-        "f" to listOf(doubleArrayOf(5.0, 10.0), doubleArrayOf(1.0, 3.0)),
+        "f" to listOf(doubleArrayOf(5.0, 10.0), doubleArrayOf(1.0, 3.0), doubleArrayOf(4.0, 12.0)),
         "gamma" to listOf(doubleArrayOf(2.0, 1.0), doubleArrayOf(0.5, 3.0)),
         "lognormal" to listOf(doubleArrayOf(0.0, 1.0), doubleArrayOf(1.0, 0.5)),
         "normal" to listOf(doubleArrayOf(0.0, 1.0), doubleArrayOf(10.0, 3.0)),
-        "pareto" to listOf(doubleArrayOf(1.0, 3.0), doubleArrayOf(2.0, 1.5)),
+        "pareto" to listOf(doubleArrayOf(1.0, 3.0), doubleArrayOf(2.0, 1.5), doubleArrayOf(1.0, 5.0)),
         "t" to listOf(doubleArrayOf(5.0), doubleArrayOf(1.0), doubleArrayOf(30.0)),
         "weibull" to listOf(doubleArrayOf(2.0, 1.0), doubleArrayOf(0.7, 3.0)),
         "binom" to listOf(doubleArrayOf(10.0, 0.5), doubleArrayOf(40.0, 0.1)),
@@ -36,6 +40,7 @@ class DumpTest {
             val ps = p.joinToString(";")
             fun row(f: String, a: Double, v: Double) = out.append("${d.id},$ps,$f,$a,$v\n")
             row("mean", 0.0, m.mean); row("var", 0.0, m.variance)
+            row("skew", 0.0, m.skewness); row("kurt", 0.0, m.exKurtosis)
             when (m) {
                 is Continuous -> {
                     for (q in listOf(0.01, 0.05, 0.3, 0.5, 0.9, 0.999)) {

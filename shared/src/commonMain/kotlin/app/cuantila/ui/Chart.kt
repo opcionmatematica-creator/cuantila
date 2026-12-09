@@ -87,16 +87,17 @@ fun DistChart(
     model: Model,
     region: Region,
     extra: List<Double>,
-    onPick: (Double) -> Unit,
+    cdfMode: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val measurer = rememberTextMeasurer()
     var tapped by remember(model) { mutableStateOf<Double?>(null) }
-    val frame = remember(model, extra) {
-        when (model) {
+    val frame = remember(model, extra, cdfMode) {
+        val f = when (model) {
             is Continuous -> continuousFrame(model, extra)
             is Discrete -> discreteFrame(model, extra)
         }
+        if (cdfMode) Frame(f.xMin, f.xMax, 1.08) else f
     }
     val labelStyle = TextStyle(fontSize = 11.sp, color = Palette.axisText)
     val tipStyle = TextStyle(fontSize = 13.sp, color = Color.White)
@@ -109,7 +110,6 @@ fun DistChart(
                 val v = frame.xMin + (pos.x - left) / (right - left) * (frame.xMax - frame.xMin)
                 val picked = if (model is Discrete) kotlin.math.round(v) else v
                 tapped = picked
-                onPick(picked)
             }
         }
     ) {
@@ -144,12 +144,13 @@ fun DistChart(
             val txt = measurer.measure(Fmt.axis(t), labelStyle)
             drawText(txt, topLeft = Offset(x - txt.size.width / 2f, bottom + 10f))
         }
-        val yTitle = measurer.measure(if (model is Discrete) "P(X=x)" else "f(x)", labelStyle)
+        val yTitle = measurer.measure(if (cdfMode) "F(x)=P(X≤x)" else if (model is Discrete) "P(X=x)" else "f(x)", labelStyle)
         rotate(-90f, Offset(14f, top + h / 2)) {
             drawText(yTitle, topLeft = Offset(14f - yTitle.size.width / 2f, top + h / 2 - yTitle.size.height / 2f))
         }
 
-        when (model) {
+        if (cdfMode) drawCdf(model, frame, region, ::px, ::py, bottom, left)
+        else when (model) {
             is Continuous -> drawContinuous(model, frame, region, ::px, ::py, bottom)
             is Discrete -> drawDiscrete(model, frame, region, ::px, ::py, bottom, w, tapped)
         }
@@ -157,9 +158,11 @@ fun DistChart(
         // Valor tocado
         tapped?.let { v ->
             if (v < frame.xMin || v > frame.xMax) return@let
-            val text = when (model) {
-                is Discrete -> "P(X=${v.toLong()}) = ${Fmt.num(model.pmfInt(v.toLong()))}"
-                is Continuous -> "x = ${Fmt.num(v, 4)}   f(x) = ${Fmt.num(model.pdf(v), 4)}"
+            val text = when {
+                cdfMode && model is Discrete -> "F(${v.toLong()}) = P(X≤${v.toLong()}) = ${Fmt.num(model.cdfInt(v.toLong()))}"
+                cdfMode && model is Continuous -> "x = ${Fmt.num(v, 4)}   F(x) = ${Fmt.num(model.cdf(v))}"
+                model is Discrete -> "P(X=${v.toLong()}) = ${Fmt.num(model.pmfInt(v.toLong()))}"
+                else -> "x = ${Fmt.num(v, 4)}   f(x) = ${Fmt.num((model as Continuous).pdf(v), 4)}"
             }
             val tl = measurer.measure(text, tipStyle)
             val bx = (px(v) - tl.size.width / 2f - 12f).coerceIn(left, right - tl.size.width - 24f)
@@ -168,9 +171,13 @@ fun DistChart(
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f, 10f),
             )
             drawText(tl, topLeft = Offset(bx + 12f, 6f))
-            if (model is Continuous) {
-                drawLine(Palette.tooltip, Offset(px(v), py(model.pdf(v))), Offset(px(v), bottom), 2f)
+            val yv = when {
+                cdfMode && model is Discrete -> model.cdfInt(v.toLong())
+                cdfMode && model is Continuous -> model.cdf(v)
+                model is Continuous -> model.pdf(v)
+                else -> null
             }
+            if (yv != null && yv.isFinite()) drawLine(Palette.tooltip, Offset(px(v), py(yv)), Offset(px(v), bottom), 2f)
         }
     }
 }
@@ -237,6 +244,65 @@ private fun DrawScope.drawDiscrete(
             drawRect(Palette.tooltip, Offset(cx - barW / 2, py(p)), Size(barW, bottom - py(p)), style = Stroke(4f))
         }
     }
+}
+
+/** Función de distribución acumulada F(x) = P(X ≤ x), con las cotas del suceso marcadas. */
+private fun DrawScope.drawCdf(
+    m: Model, f: Frame, region: Region,
+    px: (Double) -> Float, py: (Double) -> Float, bottom: Float, left: Float,
+) {
+    fun cdfAt(x: Double) = when (m) {
+        is Continuous -> m.cdf(x)
+        is Discrete -> m.cdf(x)
+    }
+    // Línea guía en y = 1
+    drawLine(Palette.axis.copy(alpha = 0.3f), Offset(left, py(1.0)), Offset(px(f.xMax), py(1.0)), 2f)
+    // Banda vertical del suceso sobre el eje y: de F(a⁻) a F(b)
+    val band: Pair<Double, Double>? = when (region) {
+        is Region.Interval -> {
+            val lo = if (region.a.isFinite()) cdfAt(region.a) else 0.0
+            val hi = if (region.b.isFinite()) cdfAt(region.b) else 1.0
+            lo to hi
+        }
+        is Region.Ints -> {
+            val dm = m as Discrete
+            val lo = if (region.k0 <= dm.lo) 0.0 else dm.cdfInt(region.k0 - 1)
+            val hi = if (region.k1 == Long.MAX_VALUE) 1.0 else dm.cdfInt(region.k1)
+            lo to hi
+        }
+        else -> null
+    }
+    band?.let { (lo, hi) ->
+        if (hi > lo) drawRect(Palette.shade, Offset(left, py(hi)), Size(14f, py(lo) - py(hi)))
+    }
+    when (m) {
+        is Continuous -> {
+            val n = 400
+            val path = Path()
+            for (i in 0..n) {
+                val x = f.xMin + (f.xMax - f.xMin) * i / n
+                if (i == 0) path.moveTo(px(x), py(m.cdf(x))) else path.lineTo(px(x), py(m.cdf(x)))
+            }
+            drawPath(path, Palette.curve, style = Stroke(width = 5f))
+        }
+        is Discrete -> {
+            val k0 = (f.xMin + 0.5).toLong(); val k1 = (f.xMax - 0.5).toLong()
+            for (k in k0..k1) {
+                val y = py(m.cdfInt(k))
+                val sel = region is Region.Ints && k >= region.k0 && k <= region.k1
+                val c = if (sel) Palette.shadeSolid else Palette.bar
+                drawLine(c, Offset(px(k.toDouble()), y), Offset(px(k + 1.0).coerceAtMost(px(f.xMax)), y), 5f)
+                drawCircle(c, 6f, Offset(px(k.toDouble()), y))
+            }
+        }
+    }
+    // Cotas del suceso
+    val marks = when (region) {
+        is Region.Interval -> listOf(region.a, region.b)
+        is Region.Tails -> listOf(-region.c, region.c)
+        else -> emptyList()
+    }.filter { it.isFinite() && it >= f.xMin && it <= f.xMax }
+    for (x in marks) drawLine(Palette.accent, Offset(px(x), py(cdfAt(x))), Offset(px(x), bottom), 3f)
 }
 
 object Palette {

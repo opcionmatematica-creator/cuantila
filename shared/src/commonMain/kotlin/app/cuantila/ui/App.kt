@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,14 +17,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
@@ -38,34 +44,44 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.cuantila.i18n.Lang
+import app.cuantila.i18n.Settings
+import app.cuantila.i18n.tr
 import app.cuantila.math.ALL_DISTS
 import app.cuantila.math.Dist
+import app.cuantila.math.Fmt
 
-const val APP_VERSION = "1.0"
+const val APP_VERSION = "1.1"
 
 private enum class Screen { MAIN, FORMULAS }
+private enum class Dialog { HELP, ABOUT, MOMENTS, LANGUAGE, DECIMALS }
 
 @Composable
 fun App() {
     MaterialTheme(colorScheme = lightColorScheme(primary = Palette.curve, secondary = Palette.accent)) {
         val state = remember { CalcState() }
         var screen by remember { mutableStateOf(Screen.MAIN) }
-        var dialog by remember { mutableStateOf<String?>(null) }
+        var dialog by remember { mutableStateOf<Dialog?>(null) }
+        // Relee los textos al cambiar idioma o decimales
+        @Suppress("UNUSED_VARIABLE") val lang = Settings.lang
+        @Suppress("UNUSED_VARIABLE") val dec = Settings.decimals
 
         PlatformBackHandler(enabled = screen == Screen.FORMULAS) { screen = Screen.MAIN }
 
         Column(Modifier.fillMaxSize().background(Palette.background)) {
             TopBar(
-                title = if (screen == Screen.FORMULAS) "Fórmulas" else "Cuantila",
+                title = if (screen == Screen.FORMULAS) tr("Fórmulas", "Formulas") else "Cuantila",
                 onBack = if (screen == Screen.FORMULAS) ({ screen = Screen.MAIN }) else null,
-                onAbout = { dialog = "about" },
+                onMenu = { dialog = it },
             )
             when (screen) {
                 Screen.FORMULAS -> state.dist?.let { FormulaScreen(it, Modifier.weight(1f).fillMaxWidth()) }
@@ -76,29 +92,43 @@ fun App() {
                         else Calculator(state, Modifier.weight(1f))
                     }
                     if (state.dist != null) BottomBar(
-                        onHelp = { dialog = "help" },
-                        onFormulas = { screen = Screen.FORMULAS },
-                        onMoments = { dialog = "moments" },
+                        listOf(
+                            tr("Ayuda", "Help") to { dialog = Dialog.HELP },
+                            tr("Fórmulas", "Formulas") to { screen = Screen.FORMULAS },
+                            tr("Momentos", "Moments") to { dialog = Dialog.MOMENTS },
+                        )
                     )
                 }
             }
         }
 
+        val close = { dialog = null }
         when (dialog) {
-            "help" -> InfoDialog("Ayuda", HELP_TEXT) { dialog = null }
-            "about" -> InfoDialog("Acerca de", ABOUT_TEXT) { dialog = null }
-            "moments" -> {
+            Dialog.HELP -> InfoDialog(tr("Ayuda", "Help"), tr(HELP_ES, HELP_EN), close)
+            Dialog.ABOUT -> InfoDialog(tr("Acerca de", "About"), tr(ABOUT_ES, ABOUT_EN), close)
+            Dialog.MOMENTS -> {
                 val d = state.dist
+                val names = d?.params?.joinToString(tr(" y ", " and ")) { "'${it.symbol}'" } ?: ""
                 val txt = state.momentsText()
-                    ?: "Escribe ${d?.params?.joinToString(" y ") { "'${it.symbol}'" } ?: "los parámetros"} antes de calcular los momentos."
-                InfoDialog("Momentos", txt) { dialog = null }
+                    ?: tr("Escribe $names antes de calcular los momentos.", "Enter $names before computing the moments.")
+                InfoDialog(tr("Momentos", "Moments"), txt, close)
             }
+            Dialog.LANGUAGE -> ChoiceDialog(
+                tr("Idioma", "Language"), Lang.entries.map { it.label }, Lang.entries.indexOf(Settings.lang),
+            ) { Settings.chooseLanguage(Lang.entries[it]); close() }
+            Dialog.DECIMALS -> {
+                val opts = (2..10).toList()
+                ChoiceDialog(
+                    tr("Decimales", "Decimal places"), opts.map { it.toString() }, opts.indexOf(Settings.decimals),
+                ) { Settings.chooseDecimals(opts[it]); state.recompute(); close() }
+            }
+            null -> {}
         }
     }
 }
 
 @Composable
-private fun TopBar(title: String, onBack: (() -> Unit)?, onAbout: () -> Unit) {
+private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (Dialog) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().background(Palette.appBar).statusBarsPadding().height(64.dp).padding(horizontal = 8.dp),
@@ -111,7 +141,9 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, onAbout: () -> Unit) {
         Box {
             Text("⋮", color = Color.White, fontSize = 26.sp, modifier = Modifier.clickable { menu = true }.padding(12.dp))
             DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Acerca de") }, onClick = { menu = false; onAbout() })
+                DropdownMenuItem(text = { Text(tr("Idioma / Language", "Language / Idioma")) }, onClick = { menu = false; onMenu(Dialog.LANGUAGE) })
+                DropdownMenuItem(text = { Text(tr("Decimales", "Decimal places")) }, onClick = { menu = false; onMenu(Dialog.DECIMALS) })
+                DropdownMenuItem(text = { Text(tr("Acerca de", "About")) }, onClick = { menu = false; onMenu(Dialog.ABOUT) })
             }
         }
     }
@@ -120,10 +152,10 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, onAbout: () -> Unit) {
 @Composable
 private fun DistSelector(state: CalcState) {
     var open by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().padding(top = 18.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().padding(top = 18.dp, start = 12.dp, end = 12.dp), contentAlignment = Alignment.Center) {
         Box {
             Row(
-                Modifier.widthIn(min = 280.dp).clickable { open = true }
+                Modifier.widthIn(min = 260.dp).clickable { open = true }
                     .drawBehind {
                         drawLine(
                             if (state.dist == null) Palette.input else Color(0xFFBDBDBD),
@@ -135,21 +167,21 @@ private fun DistSelector(state: CalcState) {
                 horizontalArrangement = Arrangement.Center,
             ) {
                 val d = state.dist
-                Text(
-                    d?.notation ?: "Elige una distribución",
-                    fontSize = 24.sp,
-                    color = if (d == null) Palette.accent else Color(0xFF616161),
-                    textAlign = TextAlign.Center,
+                BasicText(
+                    d?.notation ?: tr("Elige una distribución", "Select a distribution"),
+                    style = TextStyle(color = if (d == null) Palette.accent else Color(0xFF616161), textAlign = TextAlign.Center),
+                    maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 24.sp),
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 Spacer(Modifier.width(16.dp))
                 Text("▾", fontSize = 22.sp, color = Color(0xFF9E9E9E))
             }
             DropdownMenu(open, onDismissRequest = { open = false }) {
-                Text("Elige una distribución", Modifier.padding(16.dp, 8.dp), color = Palette.accent, fontSize = 15.sp)
-                SectionTitle("Continuas")
+                Text(tr("Elige una distribución", "Select a distribution"), Modifier.padding(16.dp, 8.dp), color = Palette.accent, fontSize = 15.sp)
+                SectionTitle(tr("Continuas", "Continuous"))
                 ALL_DISTS.filter { !it.discrete }.forEach { DistItem(it) { state.select(it); open = false } }
-                SectionTitle("Discretas")
+                SectionTitle(tr("Discretas", "Discrete"))
                 ALL_DISTS.filter { it.discrete }.forEach { DistItem(it) { state.select(it); open = false } }
             }
         }
@@ -164,7 +196,7 @@ private fun SectionTitle(t: String) {
 
 @Composable
 private fun DistItem(d: Dist, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(d.menuName, fontSize = 18.sp) }, onClick = onClick)
+    DropdownMenuItem(text = { Text(d.menuName.toString(), fontSize = 18.sp) }, onClick = onClick)
 }
 
 @Composable
@@ -174,11 +206,11 @@ private fun Home(modifier: Modifier) {
         LogoMark(Modifier.width(120.dp).height(120.dp))
         Spacer(Modifier.height(16.dp))
         Text("Cuantila", fontSize = 40.sp, color = Color(0xFF212121))
-        Text("Distribuciones de probabilidad", fontSize = 17.sp, color = Color(0xFF616161))
+        Text(tr("Distribuciones de probabilidad", "Probability distributions"), fontSize = 17.sp, color = Color(0xFF616161))
         Spacer(Modifier.height(28.dp))
-        Text("Versión $APP_VERSION", fontSize = 18.sp, color = Color(0xFF333333))
+        Text(tr("Versión", "Version") + " $APP_VERSION", fontSize = 18.sp, color = Color(0xFF333333))
         Spacer(Modifier.weight(1.3f))
-        Text("Toca el selector de arriba para empezar", fontSize = 15.sp, color = Color(0xFF757575))
+        Text(tr("Toca el selector de arriba para empezar", "Tap the selector above to start"), fontSize = 15.sp, color = Color(0xFF757575))
     }
 }
 
@@ -209,6 +241,7 @@ fun LogoMark(modifier: Modifier) {
 @Composable
 private fun Calculator(state: CalcState, modifier: Modifier) {
     val d = state.dist ?: return
+    var cdfMode by remember(d) { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
         Spacer(Modifier.height(18.dp))
         // Parámetros: dos por fila (la hipergeométrica: n arriba; N y M abajo)
@@ -234,22 +267,22 @@ private fun Calculator(state: CalcState, modifier: Modifier) {
         val pColor = if (fromX) Palette.output else Palette.input
         if (state.type == ProbType.BETWEEN) {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                LabeledField("a=", state.a, xColor, Modifier.weight(1f)) { state.onA(it) }
+                LabeledField("x₁=", state.x1, xColor, Modifier.weight(1f)) { state.onX1(it) }
                 Spacer(Modifier.weight(0.35f))
-                LabeledField("b=", state.b, xColor, Modifier.weight(1f)) { state.onB(it) }
+                LabeledField("x₂=", state.x2, xColor, Modifier.weight(1f)) { state.onX2(it) }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(tr("cota inferior", "lower bound"), fontSize = 13.sp, color = Color(0xFF757575))
+                Text(tr("cota superior", "upper bound"), fontSize = 13.sp, color = Color(0xFF757575))
             }
             if (d.discrete) {
-                Row(Modifier.fillMaxWidth().padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    BoundToggle("incluir a", state.includeA) { state.toggleA() }
-                    BoundToggle("incluir b", state.includeB) { state.toggleB() }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    BoundToggle(tr("incluir x₁", "include x₁"), state.includeLower) { state.toggleLower() }
+                    BoundToggle(tr("incluir x₂", "include x₂"), state.includeUpper) { state.toggleUpper() }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("cota inferior a, cota superior b", fontSize = 13.sp, color = Color(0xFF757575), modifier = Modifier.weight(1.35f).padding(start = 6.dp))
-                ProbTypeSelector(state, Modifier.weight(1f))
-            }
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1.35f))
+                ProbTypeSelector(state, Modifier.weight(1.35f).padding(end = 8.dp))
                 Box(Modifier.weight(1f)) {
                     NumberBox(state.prob, pColor, state.probEditable) { state.onProb(it) }
                 }
@@ -257,27 +290,45 @@ private fun Calculator(state: CalcState, modifier: Modifier) {
         } else {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 LabeledField("x=", state.x, xColor, Modifier.weight(1f)) { state.onX(it) }
-                ProbTypeSelector(state, Modifier.weight(0.75f).padding(start = 8.dp))
-                Box(Modifier.weight(0.6f)) {
+                ProbTypeSelector(state, Modifier.weight(0.75f).padding(horizontal = 6.dp))
+                Box(Modifier.weight(0.75f)) {
                     NumberBox(state.prob, pColor, state.probEditable) { state.onProb(it) }
                 }
             }
         }
 
         state.error?.let { Text(it, color = Color(0xFFC62828), fontSize = 14.sp, modifier = Modifier.padding(8.dp)) }
-        state.exactNote?.let { Text(it, color = Color(0xFF555555), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp)) }
+        state.noteLines.forEach { Text(it, color = Color(0xFF555555), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp)) }
 
         val m = state.model
         if (m != null) {
-            val parse = app.cuantila.math.Fmt::parse
-            val extra = if (state.type == ProbType.BETWEEN) listOfNotNull(parse(state.a), parse(state.b))
-            else listOfNotNull(parse(state.x)).map { if (state.type == ProbType.TWO_SIDED) kotlin.math.abs(it) else it }
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
+                ModeChip(if (d.discrete) "P(X=x)" else "f(x)", !cdfMode) { cdfMode = false }
+                Spacer(Modifier.width(8.dp))
+                ModeChip("F(x)", cdfMode) { cdfMode = true }
+            }
+            val extra = if (state.type == ProbType.BETWEEN) listOfNotNull(Fmt.parse(state.x1), Fmt.parse(state.x2))
+            else listOfNotNull(Fmt.parse(state.x)).map { if (state.type == ProbType.TWO_SIDED) kotlin.math.abs(it) else it }
             DistChart(
-                model = m, region = state.region, extra = extra, onPick = {},
-                modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp, bottom = 4.dp),
+                model = m, region = state.region, extra = extra, cdfMode = cdfMode,
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(bottom = 4.dp),
             )
         } else Spacer(Modifier.weight(1f))
     }
+}
+
+@Composable
+private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        fontSize = 14.sp,
+        color = if (selected) Color.White else Palette.curve,
+        modifier = Modifier
+            .background(if (selected) Palette.curve else Color.Transparent, RoundedCornerShape(14.dp))
+            .border(1.dp, Palette.curve, RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    )
 }
 
 @Composable
@@ -298,16 +349,21 @@ private fun ProbTypeSelector(state: CalcState, modifier: Modifier) {
                 .drawBehind {
                     val c = Color(0xFFBDBDBD)
                     drawLine(c, Offset(0f, size.height), Offset(size.width, size.height), 2f)
-                    val t = 16.dp.toPx()
+                    val t = 14.dp.toPx()
                     val p = Path().apply {
                         moveTo(size.width, size.height - t); lineTo(size.width, size.height); lineTo(size.width - t, size.height); close()
                     }
                     drawPath(p, Color(0xFF8A8A8A))
                 }
-                .padding(vertical = 12.dp, horizontal = 4.dp),
+                .padding(top = 12.dp, bottom = 12.dp, start = 2.dp, end = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(state.label(state.type), fontSize = 19.sp, color = Color(0xFF212121), maxLines = 1)
+            BasicText(
+                state.label(state.type),
+                style = TextStyle(color = Color(0xFF212121), textAlign = TextAlign.Center),
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 19.sp),
+            )
         }
         DropdownMenu(open, onDismissRequest = { open = false }) {
             state.types().forEach { t ->
@@ -320,7 +376,7 @@ private fun ProbTypeSelector(state: CalcState, modifier: Modifier) {
 @Composable
 private fun LabeledField(label: String, value: String, color: Color, modifier: Modifier, onChange: (String) -> Unit) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 22.sp, color = Color(0xFF212121))
+        Text(label, fontSize = 22.sp, color = Color(0xFF212121), maxLines = 1)
         Spacer(Modifier.width(2.dp))
         NumberBox(value, color, true, onChange)
     }
@@ -333,27 +389,39 @@ private fun NumberBox(value: String, color: Color, editable: Boolean, onChange: 
         onValueChange = { s -> onChange(s.filter { it.isDigit() || it in ".,-−eE" }) },
         readOnly = !editable,
         singleLine = true,
-        textStyle = TextStyle(fontSize = 21.sp, color = Color(0xFF212121)),
+        textStyle = TextStyle(fontSize = 20.sp, color = Color(0xFF212121)),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         modifier = Modifier.fillMaxWidth().height(48.dp)
             .background(color, RoundedCornerShape(4.dp))
             .border(1.dp, Palette.fieldBorder, RoundedCornerShape(4.dp))
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 11.dp),
     )
 }
 
+/**
+ * Barra inferior adaptable: elige un solo tamaño de letra para que las tres
+ * etiquetas quepan en una línea en cualquier ancho de pantalla.
+ */
 @Composable
-private fun BottomBar(onHelp: () -> Unit, onFormulas: () -> Unit, onMoments: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(Palette.bottomBar).navigationBarsPadding().height(56.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        listOf("Ayuda" to onHelp, "Fórmulas" to onFormulas, "Momentos" to onMoments).forEachIndexed { i, (t, f) ->
-            Box(
-                Modifier.weight(1f).fillMaxSize().clickable { f() },
-                contentAlignment = when (i) { 0 -> Alignment.CenterStart; 1 -> Alignment.Center; else -> Alignment.CenterEnd },
-            ) {
-                Text(t, fontSize = 21.sp, color = Color(0xFF212121), modifier = Modifier.padding(horizontal = 18.dp))
+private fun BottomBar(items: List<Pair<String, () -> Unit>>) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth().background(Palette.bottomBar).navigationBarsPadding().height(56.dp)) {
+        val slotPx = with(density) { (maxWidth / items.size - 24.dp).toPx() }
+        var size = 21
+        while (size > 11 && items.any { (t, _) -> measurer.measure(t, TextStyle(fontSize = size.sp)).size.width > slotPx }) size--
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            items.forEachIndexed { i, (t, f) ->
+                Box(
+                    Modifier.weight(1f).fillMaxSize().clickable { f() },
+                    contentAlignment = when (i) {
+                        0 -> Alignment.CenterStart
+                        items.lastIndex -> Alignment.CenterEnd
+                        else -> Alignment.Center
+                    },
+                ) {
+                    Text(t, fontSize = size.sp, maxLines = 1, softWrap = false, color = Color(0xFF212121), modifier = Modifier.padding(horizontal = 12.dp))
+                }
             }
         }
     }
@@ -365,27 +433,75 @@ private fun InfoDialog(title: String, text: String, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
         title = { Text(title) },
-        text = { Text(text, fontSize = 16.sp, lineHeight = 24.sp) },
+        text = { Text(text, fontSize = 16.sp, lineHeight = 24.sp, modifier = Modifier.verticalScroll(rememberScrollState())) },
     )
 }
 
-private val HELP_TEXT = """
+@Composable
+private fun ChoiceDialog(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onPick(selected) },
+        confirmButton = {},
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                options.forEachIndexed { i, o ->
+                    Row(Modifier.fillMaxWidth().clickable { onPick(i) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = i == selected, onClick = { onPick(i) })
+                        Text(o, fontSize = 18.sp)
+                    }
+                }
+            }
+        },
+    )
+}
+
+private val HELP_ES = """
 1. Elige una distribución en el selector de arriba y escribe sus parámetros.
 
 2. Escribe x para obtener la probabilidad, o escribe la probabilidad para obtener x (el campo que escribes se pone azul; el resultado, rosado).
 
-3. Toca la etiqueta P(X≤x)= para cambiar el tipo: ≤, ≥, = (discretas), < y >, o un intervalo entre una cota inferior a y una cota superior b.
+3. Toca la etiqueta P(X≤x)= para cambiar el tipo: ≤, ≥, = (discretas), < y >, o un intervalo entre una cota inferior x₁ y una cota superior x₂.
 
 4. En el intervalo, si escribes la probabilidad, se calcula el intervalo central (la misma probabilidad en cada cola). En las discretas puedes incluir o excluir cada cota.
 
-5. Toca una barra de la gráfica para ver su probabilidad P(X=k); en las continuas, toca la curva para ver f(x).
+5. Toca una barra de la gráfica para ver su probabilidad P(X=k); en las continuas, toca la curva para ver f(x). Con «F(x)» ves la función de distribución acumulada.
 
-6. «Fórmulas» muestra la densidad, la media, la varianza y la función generadora de momentos con su condición sobre t. «Momentos» calcula la media, la varianza y la desviación estándar.
+6. En la binomial y la Poisson se muestra además la aproximación normal con corrección por continuidad.
+
+7. «Fórmulas» muestra la densidad, la media, la varianza y la función generadora de momentos con su condición sobre t. «Momentos» calcula media, varianza, desviación estándar, asimetría, curtosis y E(Xᵏ).
+
+8. En el menú ⋮ puedes cambiar el idioma y el número de decimales.
 """.trimIndent()
 
-private val ABOUT_TEXT = """
+private val HELP_EN = """
+1. Select a distribution in the selector at the top and enter its parameters.
+
+2. Enter x to get the probability, or enter the probability to get x (the field you type in turns blue; the result, pink).
+
+3. Tap the P(X≤x)= label to change the type: ≤, ≥, = (discrete), < and >, or an interval between a lower bound x₁ and an upper bound x₂.
+
+4. In the interval, if you enter the probability, the central interval is computed (the same probability in each tail). For discrete distributions you can include or exclude each bound.
+
+5. Tap a bar of the chart to see its probability P(X=k); for continuous distributions, tap the curve to see f(x). "F(x)" shows the cumulative distribution function.
+
+6. For the binomial and Poisson the normal approximation with continuity correction is also shown.
+
+7. "Formulas" shows the density, mean, variance and the moment generating function with its condition on t. "Moments" computes the mean, variance, standard deviation, skewness, kurtosis and E(Xᵏ).
+
+8. In the ⋮ menu you can change the language and the number of decimal places.
+""".trimIndent()
+
+private val ABOUT_ES = """
 Cuantila $APP_VERSION
 Calculadora de distribuciones de probabilidad.
 
 Las fórmulas se muestran con MathJax (licencia Apache 2.0).
+""".trimIndent()
+
+private val ABOUT_EN = """
+Cuantila $APP_VERSION
+Probability distribution calculator.
+
+Formulas are rendered with MathJax (Apache 2.0 license).
 """.trimIndent()

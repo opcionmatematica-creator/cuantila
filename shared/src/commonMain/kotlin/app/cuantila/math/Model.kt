@@ -9,6 +9,10 @@ import kotlin.math.min
 sealed class Model {
     abstract val mean: Double
     abstract val variance: Double
+    /** Coeficiente de asimetría γ₁ (NaN si no existe, ∞ si es infinito). */
+    open val skewness: Double = Double.NaN
+    /** Curtosis en exceso γ₂ = μ₄/σ⁴ − 3. */
+    open val exKurtosis: Double = Double.NaN
 }
 
 /**

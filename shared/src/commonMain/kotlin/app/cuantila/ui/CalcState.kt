@@ -4,14 +4,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.cuantila.i18n.L
+import app.cuantila.i18n.tr
 import app.cuantila.math.Continuous
 import app.cuantila.math.Discrete
 import app.cuantila.math.Dist
 import app.cuantila.math.Fmt
 import app.cuantila.math.Model
+import app.cuantila.math.Special
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /** Tipo de probabilidad que se calcula. Por defecto, con igualdad (≤). */
 enum class ProbType { LE, GE, LT, GT, EQ, TWO_SIDED, BETWEEN }
@@ -29,45 +33,56 @@ sealed class Region {
     data class Ints(val k0: Long, val k1: Long) : Region()
 }
 
+/** Nota bajo el resultado; se traduce al mostrarla. */
+private class Note(val es: String, val en: String, val value: Double) {
+    override fun toString() = tr(es, en) + Fmt.num(value)
+}
+
 class CalcState {
     var dist by mutableStateOf<Dist?>(null)
         private set
     val params = mutableStateListOf<String>()
+    /** Valores de entrada. En el intervalo, x1 = cota inferior y x2 = cota superior. */
     var x by mutableStateOf("")
         private set
-    var a by mutableStateOf("")
+    var x1 by mutableStateOf("")
         private set
-    var b by mutableStateOf("")
+    var x2 by mutableStateOf("")
         private set
-    var prob by mutableStateOf("")
+    /** Probabilidad que escribe el usuario (si source = PROB). */
+    var probInput by mutableStateOf("")
         private set
+    private var probValue by mutableStateOf<Double?>(null)
     var type by mutableStateOf(ProbType.LE)
         private set
     var source by mutableStateOf(Source.X)
         private set
     /** Solo discretas en el intervalo: incluir cada cota. */
-    var includeA by mutableStateOf(true)
+    var includeLower by mutableStateOf(true)
         private set
-    var includeB by mutableStateOf(true)
+    var includeUpper by mutableStateOf(true)
         private set
-    var error by mutableStateOf<String?>(null)
-        private set
+    private var errorL by mutableStateOf<L?>(null)
+    val error: String? get() = errorL?.toString()
     var model by mutableStateOf<Model?>(null)
         private set
     var region by mutableStateOf<Region>(Region.None)
         private set
-    /** Probabilidad exacta del suceso mostrado (útil en discretas al invertir). */
-    var exactNote by mutableStateOf<String?>(null)
-        private set
+    private var notes by mutableStateOf<List<Note>>(emptyList())
+    /** Notas: probabilidad exacta (discretas al invertir) y aproximación normal. */
+    val noteLines: List<String> get() = notes.map { it.toString() }
+
+    /** Texto del campo de probabilidad: lo escrito, o el resultado con los decimales actuales. */
+    val prob: String get() = if (source == Source.PROB) probInput else probValue?.let { Fmt.num(it) } ?: ""
 
     fun select(d: Dist) {
         dist = d
         params.clear()
         params.addAll(d.params.map { it.default })
-        x = ""; a = ""; b = ""; prob = ""
+        x = ""; x1 = ""; x2 = ""; probInput = ""; probValue = null
         type = ProbType.LE
         source = Source.X
-        includeA = true; includeB = true
+        includeLower = true; includeUpper = true
         recompute()
     }
 
@@ -89,9 +104,9 @@ class CalcState {
         ProbType.TWO_SIDED -> "2P(X≥|x|)="
         ProbType.BETWEEN -> {
             val disc = dist?.discrete == true
-            val l = if (!disc || includeA) "≤" else "<"
-            val r = if (!disc || includeB) "≤" else "<"
-            "P(a${l}X${r}b)="
+            val l = if (!disc || includeLower) "≤" else "<"
+            val r = if (!disc || includeUpper) "≤" else "<"
+            "P(x₁${l}X${r}x₂)="
         }
     }
 
@@ -100,24 +115,16 @@ class CalcState {
 
     fun onParam(i: Int, v: String) { params[i] = v; recompute() }
     fun onX(v: String) { x = v; source = Source.X; recompute() }
-    fun onA(v: String) { a = v; source = Source.X; recompute() }
-    fun onB(v: String) { b = v; source = Source.X; recompute() }
-    fun onProb(v: String) { prob = v; source = Source.PROB; recompute() }
+    fun onX1(v: String) { x1 = v; source = Source.X; recompute() }
+    fun onX2(v: String) { x2 = v; source = Source.X; recompute() }
+    fun onProb(v: String) { probInput = v; source = Source.PROB; recompute() }
     fun onType(t: ProbType) {
+        if (source == Source.PROB && (t == ProbType.EQ)) source = Source.X
         type = t
-        if (t == ProbType.EQ) source = Source.X
         recompute()
     }
-    fun toggleA() { includeA = !includeA; recompute() }
-    fun toggleB() { includeB = !includeB; recompute() }
-
-    /** Al tocar una barra o un punto de la gráfica: lo pone como x. */
-    fun pickX(value: Double) {
-        if (type == ProbType.BETWEEN) return
-        x = if (dist?.discrete == true) value.toLong().toString() else Fmt.axis(value)
-        source = Source.X
-        recompute()
-    }
+    fun toggleLower() { includeLower = !includeLower; source = Source.X; recompute() }
+    fun toggleUpper() { includeUpper = !includeUpper; source = Source.X; recompute() }
 
     private fun paramValues(d: Dist): DoubleArray? {
         val out = DoubleArray(d.params.size)
@@ -126,38 +133,42 @@ class CalcState {
     }
 
     fun recompute() {
-        error = null
-        exactNote = null
+        errorL = null
+        notes = emptyList()
         region = Region.None
         val d = dist ?: return
         val p = paramValues(d)
         if (p == null) { model = null; clearOutput(); return }
-        d.validate(p)?.let { error = it; model = null; clearOutput(); return }
-        val m = try { d.model(p) } catch (e: Throwable) { error = "Parámetros fuera de rango."; model = null; return }
+        d.validate(p)?.let { errorL = it; model = null; clearOutput(); return }
+        val m = try { d.model(p) } catch (e: Throwable) {
+            errorL = L("Parámetros fuera de rango.", "Parameters out of range."); model = null; return
+        }
         model = m
         try {
             if (source == Source.X) forward(m) else inverse(m)
+            if (d.normalApprox && m is Discrete) addNormalApprox(m)
         } catch (e: Throwable) {
-            error = "No se pudo calcular con estos valores."
+            errorL = L("No se pudo calcular con estos valores.", "Could not compute with these values.")
         }
     }
 
     private fun clearOutput() {
-        if (source == Source.X) prob = "" else if (type == ProbType.BETWEEN) { a = ""; b = "" } else x = ""
+        if (source == Source.X) probValue = null
+        else if (type == ProbType.BETWEEN) { x1 = ""; x2 = "" } else x = ""
     }
 
     // x → probabilidad
     private fun forward(m: Model) {
         if (type == ProbType.BETWEEN) {
-            val av = Fmt.parse(a); val bv = Fmt.parse(b)
-            if (av == null || bv == null) { prob = ""; return }
+            val av = Fmt.parse(x1); val bv = Fmt.parse(x2)
+            if (av == null || bv == null) { probValue = null; return }
             val (pr, reg) = between(m, av, bv)
-            prob = Fmt.num(pr); region = reg
+            probValue = pr; region = reg
             return
         }
-        val xv = Fmt.parse(x) ?: run { prob = ""; return }
+        val xv = Fmt.parse(x) ?: run { probValue = null; return }
         val (pr, reg) = single(m, xv)
-        prob = Fmt.num(pr); region = reg
+        probValue = pr; region = reg
     }
 
     private fun single(m: Model, xv: Double): Pair<Double, Region> = when (m) {
@@ -191,8 +202,8 @@ class CalcState {
             }
         }
         is Discrete -> {
-            val k0 = if (includeA) Discrete.ceilL(av) else Discrete.floorL(av) + 1
-            val k1 = if (includeB) Discrete.floorL(bv) else Discrete.ceilL(bv) - 1
+            val k0 = if (includeLower) Discrete.ceilL(av) else Discrete.floorL(av) + 1
+            val k1 = if (includeUpper) Discrete.floorL(bv) else Discrete.ceilL(bv) - 1
             if (k1 < k0) 0.0 to Region.None
             else max(0.0, m.cdfInt(k1) - m.cdfInt(k0 - 1)) to Region.Ints(k0, k1)
         }
@@ -200,10 +211,10 @@ class CalcState {
 
     // probabilidad → x
     private fun inverse(m: Model) {
-        val pv = Fmt.parse(prob)
+        val pv = Fmt.parse(probInput)
         if (pv == null || pv < 0 || pv > 1) {
-            if (pv != null) error = "La probabilidad debe estar entre 0 y 1."
-            if (type == ProbType.BETWEEN) { a = ""; b = "" } else x = ""
+            if (pv != null) errorL = L("La probabilidad debe estar entre 0 y 1.", "The probability must be between 0 and 1.")
+            if (type == ProbType.BETWEEN) { x1 = ""; x2 = "" } else x = ""
             return
         }
         if (type == ProbType.BETWEEN) {
@@ -212,16 +223,16 @@ class CalcState {
             when (m) {
                 is Continuous -> {
                     val av = m.quantile(tail); val bv = m.upperQuantile(tail)
-                    a = Fmt.num(av); b = Fmt.num(bv); region = Region.Interval(av, bv)
+                    x1 = Fmt.num(av); x2 = Fmt.num(bv); region = Region.Interval(av, bv)
                 }
                 is Discrete -> {
-                    includeA = true; includeB = true
-                    val k0 = m.upperQuantile(1 - tail).coerceAtLeast(m.lo) // mayor k con P(X ≥ k) ≥ 1 − tail
+                    includeLower = true; includeUpper = true
+                    val k0 = m.upperQuantile(1 - tail).coerceAtLeast(m.lo)
                     val k1 = m.quantile(1 - tail)
-                    a = k0.toString(); b = k1.toString()
+                    x1 = k0.toString(); x2 = k1.toString()
                     val (pr, reg) = between(m, k0.toDouble(), k1.toDouble())
                     region = reg
-                    exactNote = "Probabilidad exacta: " + Fmt.num(pr)
+                    notes = listOf(Note("Probabilidad exacta: ", "Exact probability: ", pr))
                 }
             }
             return
@@ -248,14 +259,48 @@ class CalcState {
                 x = k.toString()
                 val (pr, reg) = single(m, k.toDouble())
                 region = reg
-                exactNote = "Probabilidad exacta para x = $k: " + Fmt.num(pr)
+                notes = listOf(Note("Probabilidad exacta para x = $k: ", "Exact probability for x = $k: ", pr))
             }
         }
     }
 
+    /** Aproximación normal con corrección por continuidad para el suceso k0..k1. */
+    private fun addNormalApprox(m: Discrete) {
+        val r = region as? Region.Ints ?: return
+        val sd = sqrt(m.variance)
+        if (!(sd > 0)) return
+        val lower = if (r.k0 <= m.lo) 0.0 else Special.phi((r.k0 - 0.5 - m.mean) / sd)
+        val upper = if (r.k1 == Long.MAX_VALUE || r.k1 >= m.hi) 1.0 else Special.phi((r.k1 + 0.5 - m.mean) / sd)
+        notes = notes + Note(
+            "Aproximación normal (corrección por continuidad): ",
+            "Normal approximation (continuity correction): ",
+            max(0.0, upper - lower),
+        )
+    }
+
     fun momentsText(): String? {
         val m = model ?: return null
-        val sd = if (m.variance.isNaN()) Double.NaN else kotlin.math.sqrt(m.variance)
-        return "μ = E(X) = ${Fmt.num(m.mean)}\nσ² = Var(X) = ${Fmt.num(m.variance)}\nσ = SD(X) = ${Fmt.num(sd)}"
+        val sd = if (m.variance.isNaN()) Double.NaN else sqrt(m.variance)
+        val mu = m.mean; val v = m.variance
+        val m3 = m.skewness * sd * sd * sd
+        val m4 = (m.exKurtosis + 3) * v * v
+        // Momentos respecto al origen: E(X^k) = M^(k)(0)
+        val e2 = v + mu * mu
+        val e3 = m3 + 3 * mu * v + mu * mu * mu
+        val e4 = m4 + 4 * mu * m3 + 6 * mu * mu * v + mu * mu * mu * mu
+        fun f(x: Double) = Fmt.num(x)
+        return buildString {
+            appendLine("μ = E(X) = ${f(mu)}")
+            appendLine("σ² = Var(X) = ${f(v)}")
+            appendLine("σ = SD(X) = ${f(sd)}")
+            appendLine(tr("γ₁ = asimetría = ", "γ₁ = skewness = ") + f(m.skewness))
+            appendLine(tr("γ₂ = curtosis (exceso) = ", "γ₂ = excess kurtosis = ") + f(m.exKurtosis))
+            appendLine()
+            appendLine(tr("Momentos respecto al origen, E(Xᵏ) = M⁽ᵏ⁾(0):", "Raw moments, E(Xᵏ) = M⁽ᵏ⁾(0):"))
+            appendLine("E(X) = ${f(mu)}")
+            appendLine("E(X²) = ${f(e2)}")
+            appendLine("E(X³) = ${f(e3)}")
+            append("E(X⁴) = ${f(e4)}")
+        }
     }
 }

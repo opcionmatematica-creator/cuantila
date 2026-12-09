@@ -5,6 +5,10 @@ from scipy import stats
 
 def frozen(d, p):
     if d == "beta": return stats.beta(p[0], p[1])
+    if d == "cauchy": return stats.cauchy(p[0], p[1])
+    if d == "unif": return stats.uniform(p[0], p[1] - p[0])
+    if d == "bern": return stats.bernoulli(p[0])
+    if d == "dunif": return stats.randint(int(p[0]), int(p[1]) + 1)
     if d == "chisq": return stats.chi2(p[0])
     if d == "exp": return stats.expon(scale=1 / p[0])
     if d == "f": return stats.f(p[0], p[1])
@@ -26,9 +30,10 @@ worst, bad, n = 0.0, [], 0
 for r in csv.DictReader(open(sys.argv[1])):
     p = [float(v) for v in r["params"].split(";")]
     D, f, a, v = frozen(r["dist"], p), r["func"], float(r["arg"]), float(r["value"])
-    disc = r["dist"] in ("binom", "geo1", "geo2", "hg", "nb1", "nb2", "pois")
+    disc = r["dist"] in ("bern", "dunif", "binom", "geo1", "geo2", "hg", "nb1", "nb2", "pois")
     ref = {
         "mean": lambda: D.mean(), "var": lambda: D.var(),
+        "skew": lambda: float(D.stats(moments="s")), "kurt": lambda: float(D.stats(moments="k")),
         "ppf": lambda: D.ppf(a), "isf": lambda: D.isf(a), "ppfd": lambda: D.ppf(a),
         "cdf": lambda: D.cdf(a),
         "sf": lambda: (D.sf(a - 1) if disc else D.sf(a)),  # Cuantila: P(X ≥ x)

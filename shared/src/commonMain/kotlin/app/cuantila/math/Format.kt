@@ -1,5 +1,8 @@
 package app.cuantila.math
 
+import app.cuantila.i18n.Settings
+import app.cuantila.i18n.tr
+
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.log10
@@ -8,8 +11,8 @@ import kotlin.math.roundToLong
 
 object Fmt {
     /** Número con [d] decimales fijos; notación científica si es muy pequeño o muy grande. */
-    fun num(x: Double, d: Int = 5): String {
-        if (x.isNaN()) return "no existe"
+    fun num(x: Double, d: Int = Settings.decimals): String {
+        if (x.isNaN()) return tr("no existe", "does not exist")
         if (x == Double.POSITIVE_INFINITY) return "∞"
         if (x == Double.NEGATIVE_INFINITY) return "−∞"
         if (x == 0.0) return "0"

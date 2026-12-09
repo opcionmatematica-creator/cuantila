@@ -7,6 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import app.cuantila.i18n.L
+import app.cuantila.i18n.Settings
+import app.cuantila.i18n.tr
 import app.cuantila.math.Dist
 import app.cuantila.resources.Res
 
@@ -19,12 +22,17 @@ private suspend fun mathJax(): String =
 fun formulaHtml(d: Dist, mathJax: String): String {
     val f = d.formulas
     val conds = f.conditions.joinToString("\n") { "<li>§$it§</li>" }
-    fun note(n: String?) = if (n == null) "" else "<div class=\"note\">$n</div>"
+    fun note(n: L?) = if (n == null) "" else "<div class=\"note\">$n</div>"
     val mgf = if (f.mgf != null) "\$\$${f.mgf}\$\$<div class=\"cond\">${f.mgfCondition}</div>"
     else "<div class=\"none\">${f.mgfCondition}</div>"
-    val pdfName = if (d.discrete) "Función de probabilidad" else "Función de densidad"
+    val pdfName = if (d.discrete) tr("Función de probabilidad", "Probability mass function") else tr("Función de densidad", "Probability density function")
+    val where = tr("donde", "where")
+    val meanName = tr("Media", "Mean")
+    val varName = tr("Varianza", "Variance")
+    val mgfName = tr("Función generadora de momentos", "Moment generating function")
+    val momentsHint = tr("Los momentos se obtienen derivando: §E(X^k)=M^{(k)}(0)§.", "Moments are obtained by differentiating: §E(X^k)=M^{(k)}(0)§.")
     return """
-<!DOCTYPE html><html><head>
+<!DOCTYPE html><html lang="${Settings.lang.code}"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=yes">
 <style>
@@ -44,17 +52,18 @@ mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; padding: 4
 <ol>
 <li>$pdfName:
 $$${f.density}$$
-donde
+$where
 <ul>
 $conds
 </ul>
 </li>
-<li>Media:
+<li>$meanName:
 $$${f.mean}$$${note(f.meanNote)}</li>
-<li>Varianza:
+<li>$varName:
 $$${f.variance}$$${note(f.varianceNote)}</li>
-<li>Función generadora de momentos, §M(t)=E\left(e^{tX}\right)§:
+<li>$mgfName, §M(t)=E\left(e^{tX}\right)§:
 $mgf
+${if (f.mgf != null) "<div class=\"note\" style=\"margin-top:8px\">$momentsHint</div>" else ""}
 </li>
 </ol>
 </body></html>
@@ -63,7 +72,8 @@ $mgf
 
 @Composable
 fun FormulaScreen(d: Dist, modifier: Modifier) {
-    val html by produceState<String?>(null, d) { value = formulaHtml(d, mathJax()) }
+    val lang = Settings.lang
+    val html by produceState<String?>(null, d, lang) { value = formulaHtml(d, mathJax()) }
     val h = html
     if (h == null) {
         Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
