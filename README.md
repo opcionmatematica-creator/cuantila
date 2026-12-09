@@ -20,7 +20,7 @@ The app is in **English**, with an optional **Spanish** translation (â‹® menu â†
 - Adjustable number of decimal places; responsive layout.
 
 ## Download (Android)
-Install [`Cuantila-1.1.apk`](Cuantila-1.1.apk) (also attached to the [v1.1 release](https://github.com/opcionmatematica-creator/cuantila/releases/tag/v1.1)).
+Install [`Cuantila-1.2.apk`](Cuantila-1.2.apk) (also attached to the [v1.2 release](https://github.com/opcionmatematica-creator/cuantila/releases/tag/v1.2)).
 On the phone, allow installing apps from your browser or file manager when Android asks.
 
 ## Build and install (Android)

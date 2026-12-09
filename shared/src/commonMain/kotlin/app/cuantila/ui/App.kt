@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -60,7 +61,7 @@ import app.cuantila.math.ALL_DISTS
 import app.cuantila.math.Dist
 import app.cuantila.math.Fmt
 
-const val APP_VERSION = "1.1"
+const val APP_VERSION = "1.2"
 
 private enum class Screen { MAIN, FORMULAS }
 private enum class Dialog { HELP, ABOUT, MOMENTS, LANGUAGE, DECIMALS }
@@ -86,11 +87,10 @@ fun App() {
             when (screen) {
                 Screen.FORMULAS -> state.dist?.let { FormulaScreen(it, Modifier.weight(1f).fillMaxWidth()) }
                 Screen.MAIN -> {
-                    Column(Modifier.weight(1f).fillMaxWidth()) {
+                    if (state.dist == null) Column(Modifier.weight(1f).fillMaxWidth()) {
                         DistSelector(state)
-                        if (state.dist == null) Home(Modifier.weight(1f))
-                        else Calculator(state, Modifier.weight(1f))
-                    }
+                        Home(Modifier.weight(1f))
+                    } else Calculator(state, Modifier.weight(1f))
                     if (state.dist != null) BottomBar(
                         listOf(
                             tr("Ayuda", "Help") to { dialog = Dialog.HELP },
@@ -200,14 +200,17 @@ private fun DistItem(d: Dist, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Home(modifier: Modifier) {
-    Column(modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Home(modifier: Modifier) = BoxWithConstraints(modifier.fillMaxWidth()) {
+    val tall = maxHeight > 420.dp
+    Column(Modifier.fillMaxSize().padding(if (tall) 24.dp else 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
-        LogoMark(Modifier.width(120.dp).height(120.dp))
-        Spacer(Modifier.height(16.dp))
+        if (tall) {
+            LogoMark(Modifier.width(120.dp).height(120.dp))
+            Spacer(Modifier.height(16.dp))
+        }
         Text("Cuantila", fontSize = 40.sp, color = Color(0xFF212121))
         Text(tr("Distribuciones de probabilidad", "Probability distributions"), fontSize = 17.sp, color = Color(0xFF616161))
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(if (tall) 28.dp else 8.dp))
         Text(tr("Versión", "Version") + " $APP_VERSION", fontSize = 18.sp, color = Color(0xFF333333))
         Spacer(Modifier.weight(1.3f))
         Text(tr("Toca el selector de arriba para empezar", "Tap the selector above to start"), fontSize = 15.sp, color = Color(0xFF757575))
@@ -238,11 +241,40 @@ fun LogoMark(modifier: Modifier) {
     }
 }
 
+/**
+ * Calculator: in portrait, controls above and chart below; in landscape (little height),
+ * controls on the left (scrollable) and chart on the right.
+ */
 @Composable
 private fun Calculator(state: CalcState, modifier: Modifier) {
     val d = state.dist ?: return
     var cdfMode by remember(d) { mutableStateOf(false) }
-    Column(modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val wide = maxWidth > maxHeight && maxHeight < 560.dp
+        if (wide) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(end = 12.dp)) {
+                    DistSelector(state)
+                    Controls(state, d)
+                    Spacer(Modifier.height(12.dp))
+                }
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    ChartArea(state, d, cdfMode, { cdfMode = it }, Modifier.weight(1f))
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
+                DistSelector(state)
+                Controls(state, d)
+                ChartArea(state, d, cdfMode, { cdfMode = it }, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Controls(state: CalcState, d: Dist) {
+    Column(Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(18.dp))
         // Parameters: two per row (hypergeometric: n on top; N and M below)
         val idx = d.params.indices.toList()
@@ -299,22 +331,24 @@ private fun Calculator(state: CalcState, modifier: Modifier) {
 
         state.error?.let { Text(it, color = Color(0xFFC62828), fontSize = 14.sp, modifier = Modifier.padding(8.dp)) }
         state.noteLines.forEach { Text(it, color = Color(0xFF555555), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp)) }
-
-        val m = state.model
-        if (m != null) {
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
-                ModeChip(if (d.discrete) "P(X=x)" else "f(x)", !cdfMode) { cdfMode = false }
-                Spacer(Modifier.width(8.dp))
-                ModeChip("F(x)", cdfMode) { cdfMode = true }
-            }
-            val extra = if (state.type == ProbType.BETWEEN) listOfNotNull(Fmt.parse(state.x1), Fmt.parse(state.x2))
-            else listOfNotNull(Fmt.parse(state.x)).map { if (state.type == ProbType.TWO_SIDED) kotlin.math.abs(it) else it }
-            DistChart(
-                model = m, region = state.region, extra = extra, cdfMode = cdfMode,
-                modifier = Modifier.fillMaxWidth().weight(1f).padding(bottom = 4.dp),
-            )
-        } else Spacer(Modifier.weight(1f))
     }
+}
+
+@Composable
+private fun ChartArea(state: CalcState, d: Dist, cdfMode: Boolean, onMode: (Boolean) -> Unit, modifier: Modifier) {
+    val m = state.model
+    if (m == null) { Spacer(modifier); return }
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
+        ModeChip(if (d.discrete) "P(X=x)" else "f(x)", !cdfMode) { onMode(false) }
+        Spacer(Modifier.width(8.dp))
+        ModeChip("F(x)", cdfMode) { onMode(true) }
+    }
+    val extra = if (state.type == ProbType.BETWEEN) listOfNotNull(Fmt.parse(state.x1), Fmt.parse(state.x2))
+    else listOfNotNull(Fmt.parse(state.x)).map { if (state.type == ProbType.TWO_SIDED) kotlin.math.abs(it) else it }
+    DistChart(
+        model = m, region = state.region, extra = extra, cdfMode = cdfMode,
+        modifier = modifier.fillMaxWidth().padding(bottom = 4.dp),
+    )
 }
 
 @Composable
