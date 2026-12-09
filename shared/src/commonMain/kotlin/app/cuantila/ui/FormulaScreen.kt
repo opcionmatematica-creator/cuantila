@@ -13,7 +13,7 @@ import app.cuantila.i18n.tr
 import app.cuantila.math.Dist
 import app.cuantila.resources.Res
 
-/** Se carga una sola vez: MathJax (tex-svg) empaquetado, sin internet. */
+/** Loaded once: bundled MathJax (tex-svg), works offline. */
 private var mathJaxCache: String? = null
 
 private suspend fun mathJax(): String =

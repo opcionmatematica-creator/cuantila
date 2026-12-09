@@ -5,19 +5,19 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** Una distribución con sus parámetros ya fijados. */
+/** A distribution with its parameters fixed. */
 sealed class Model {
     abstract val mean: Double
     abstract val variance: Double
-    /** Coeficiente de asimetría γ₁ (NaN si no existe, ∞ si es infinito). */
+    /** Skewness γ₁ (NaN if it does not exist, ∞ if infinite). */
     open val skewness: Double = Double.NaN
-    /** Curtosis en exceso γ₂ = μ₄/σ⁴ − 3. */
+    /** Excess kurtosis γ₂ = μ₄/σ⁴ − 3. */
     open val exKurtosis: Double = Double.NaN
 }
 
 /**
- * Distribución continua. cdf(x) = P(X ≤ x), sf(x) = P(X ≥ x).
- * Las subclases sobrescriben sf cuando hay forma más precisa en la cola.
+ * Continuous distribution. cdf(x) = P(X ≤ x), sf(x) = P(X ≥ x).
+ * Subclasses override sf when a more accurate tail formula exists.
  */
 abstract class Continuous : Model() {
     abstract val lo: Double
@@ -27,9 +27,9 @@ abstract class Continuous : Model() {
     open fun sf(x: Double): Double = 1.0 - cdf(x)
 
     /**
-     * Intervalo [a, b] que contiene la raíz: se amplía solo hasta cruzar el objetivo,
-     * así las colas pesadas (Cauchy, F, Pareto) no generan intervalos enormes.
-     * [below] indica si en x la función todavía está por debajo del objetivo.
+     * Interval [a, b] containing the root: it is widened only until it crosses the target,
+     * so heavy tails (Cauchy, F, Pareto) do not produce huge intervals.
+     * [below] tells whether the function at x is still below the target.
      */
     private fun bracket(below: (Double) -> Boolean): Pair<Double, Double> {
         var a = if (lo.isFinite()) lo else -1.0
@@ -45,7 +45,7 @@ abstract class Continuous : Model() {
         return a to b
     }
 
-    /** x tal que P(X ≤ x) = p. */
+    /** x such that P(X ≤ x) = p. */
     open fun quantile(p: Double): Double {
         if (p <= 0) return lo
         if (p >= 1) return hi
@@ -53,7 +53,7 @@ abstract class Continuous : Model() {
         return Special.bisect(a, b) { cdf(it) - p }
     }
 
-    /** x tal que P(X ≥ x) = p (preciso en la cola derecha). */
+    /** x such that P(X ≥ x) = p (accurate in the right tail). */
     open fun upperQuantile(p: Double): Double {
         if (p >= 1) return lo
         if (p <= 0) return hi
@@ -63,10 +63,10 @@ abstract class Continuous : Model() {
     }
 }
 
-/** Distribución discreta sobre los enteros. cdf(k) = P(X ≤ k), sf(k) = P(X ≥ k). */
+/** Discrete distribution on the integers. cdf(k) = P(X ≤ k), sf(k) = P(X ≥ k). */
 abstract class Discrete : Model() {
     abstract val lo: Long
-    /** Long.MAX_VALUE si el soporte no está acotado. */
+    /** Long.MAX_VALUE if the support is unbounded. */
     abstract val hi: Long
     abstract fun pmfInt(k: Long): Double
     open fun cdfInt(k: Long): Double {
@@ -82,7 +82,7 @@ abstract class Discrete : Model() {
     fun cdf(x: Double): Double = cdfInt(floorL(x))
     fun sf(x: Double): Double = sfInt(ceilL(x))
 
-    /** Menor k con P(X ≤ k) ≥ p. */
+    /** Smallest k with P(X ≤ k) ≥ p. */
     fun quantile(p: Double): Long {
         if (p <= 0) return lo
         var a = lo
@@ -99,7 +99,7 @@ abstract class Discrete : Model() {
         return b
     }
 
-    /** Mayor k con P(X ≥ k) ≥ p. */
+    /** Largest k with P(X ≥ k) ≥ p. */
     fun upperQuantile(p: Double): Long {
         if (p <= 0) return hi
         // P(X ≥ k) ≥ p  ⇔  P(X ≤ k−1) ≤ 1 − p

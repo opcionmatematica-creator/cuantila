@@ -35,7 +35,7 @@ import kotlin.math.roundToLong
 
 private class Frame(val xMin: Double, val xMax: Double, val yMax: Double)
 
-/** Pasos “redondos” para las marcas de los ejes. */
+/** “Round” steps for the axis ticks. */
 private fun niceTicks(lo: Double, hi: Double, target: Int = 5): List<Double> {
     if (!(hi > lo)) return listOf(lo)
     val raw = (hi - lo) / target
@@ -123,7 +123,7 @@ fun DistChart(
         fun px(x: Double) = (left + (x - frame.xMin) / (frame.xMax - frame.xMin) * w).toFloat()
         fun py(y: Double) = (bottom - min(y, frame.yMax) / frame.yMax * h).toFloat()
 
-        // Ejes
+        // Axes
         drawLine(Palette.axis, Offset(left, top), Offset(left, bottom), 2f)
         drawLine(Palette.axis, Offset(left, bottom), Offset(right, bottom), 2f)
         for (t in niceTicks(0.0, frame.yMax, 4)) {
@@ -155,7 +155,7 @@ fun DistChart(
             is Discrete -> drawDiscrete(model, frame, region, ::px, ::py, bottom, w, tapped)
         }
 
-        // Valor tocado
+        // Tapped value
         tapped?.let { v ->
             if (v < frame.xMin || v > frame.xMax) return@let
             val text = when {
@@ -195,7 +195,7 @@ private fun DrawScope.drawContinuous(
         is Region.Tails -> x <= -region.c || x >= region.c
         else -> false
     }
-    // Área sombreada: se recorta exactamente en las cotas
+    // Shaded area: clipped exactly at the bounds
     val cuts = when (region) {
         is Region.Interval -> listOf(region.a, region.b)
         is Region.Tails -> listOf(-region.c, region.c)
@@ -246,7 +246,7 @@ private fun DrawScope.drawDiscrete(
     }
 }
 
-/** Función de distribución acumulada F(x) = P(X ≤ x), con las cotas del suceso marcadas. */
+/** Cumulative distribution function F(x) = P(X ≤ x), with the event bounds marked. */
 private fun DrawScope.drawCdf(
     m: Model, f: Frame, region: Region,
     px: (Double) -> Float, py: (Double) -> Float, bottom: Float, left: Float,
@@ -255,9 +255,9 @@ private fun DrawScope.drawCdf(
         is Continuous -> m.cdf(x)
         is Discrete -> m.cdf(x)
     }
-    // Línea guía en y = 1
+    // Guide line at y = 1
     drawLine(Palette.axis.copy(alpha = 0.3f), Offset(left, py(1.0)), Offset(px(f.xMax), py(1.0)), 2f)
-    // Banda vertical del suceso sobre el eje y: de F(a⁻) a F(b)
+    // Event band on the y axis: from F(a⁻) to F(b)
     val band: Pair<Double, Double>? = when (region) {
         is Region.Interval -> {
             val lo = if (region.a.isFinite()) cdfAt(region.a) else 0.0
@@ -296,7 +296,7 @@ private fun DrawScope.drawCdf(
             }
         }
     }
-    // Cotas del suceso
+    // Event bounds
     val marks = when (region) {
         is Region.Interval -> listOf(region.a, region.b)
         is Region.Tails -> listOf(-region.c, region.c)

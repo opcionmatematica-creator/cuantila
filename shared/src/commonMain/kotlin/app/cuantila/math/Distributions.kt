@@ -23,7 +23,7 @@ import kotlin.math.tan
 
 class Param(val symbol: String, val default: String, val integer: Boolean = false)
 
-/** Contenido de la pantalla de fórmulas (LaTeX para MathJax; § delimita fórmulas en línea). */
+/** Content of the formulas screen (LaTeX for MathJax; § delimits inline math). */
 class Formulas(
     val header: String,
     val density: String,
@@ -32,9 +32,9 @@ class Formulas(
     val meanNote: L? = null,
     val variance: String,
     val varianceNote: L? = null,
-    /** Función generadora de momentos; null si no existe. */
+    /** Moment generating function; null if it does not exist. */
     val mgf: String?,
-    /** Condición sobre t para que exista, o la nota cuando no existe. */
+    /** Condition on t for it to exist, or the note when it does not exist. */
     val mgfCondition: L,
 )
 
@@ -46,14 +46,14 @@ abstract class Dist(
     val kind: Kind,
     val params: List<Param>,
 ) {
-    /** Etiqueta del selector, p. ej. "X~N(μ,σ)". */
+    /** Selector label, e.g. "X~N(μ,σ)". */
     abstract val notation: String
     abstract val formulas: Formulas
-    /** Devuelve un mensaje si los parámetros no son válidos. */
+    /** Returns a message if the parameters are invalid. */
     abstract fun validate(p: DoubleArray): L?
     abstract fun model(p: DoubleArray): Model
     open val symmetricAboutZero: Boolean = false
-    /** Muestra la aproximación normal con corrección por continuidad. */
+    /** Shows the normal approximation with continuity correction. */
     open val normalApprox: Boolean = false
     val discrete get() = kind == Kind.DISCRETE
 }
@@ -65,7 +65,7 @@ private val NAN = Double.NaN
 
 private val ALL_T = L("Existe para todo §t \\in \\mathbb{R}§.", "Exists for all §t \\in \\mathbb{R}§.")
 
-// ───────────────────────────── Continuas ─────────────────────────────
+// ──────────────────────────── Continuous ────────────────────────────
 
 object BetaDist : Dist("beta", same("Beta"), Kind.CONTINUOUS, listOf(Param("α", "2"), Param("β", "3"))) {
     override val notation = "X~Beta(α,β)"
@@ -105,7 +105,7 @@ object CauchyDist : Dist("cauchy", same("Cauchy"), Kind.CONTINUOUS, listOf(Param
         override val lo = Double.NEGATIVE_INFINITY
         override val hi = INF
         override fun pdf(x: Double) = 1 / (PI * g * (1 + ((x - x0) / g).let { it * it }))
-        // Cada cola con arctan directo, para no perder precisión
+        // Each tail uses arctan directly to keep precision
         override fun cdf(x: Double): Double = if (x == x0) 0.5 else if (x < x0) atan(g / (x0 - x)) / PI else 1 - atan(g / (x - x0)) / PI
         override fun sf(x: Double): Double = if (x == x0) 0.5 else if (x > x0) atan(g / (x - x0)) / PI else 1 - atan(g / (x0 - x)) / PI
         override fun quantile(p: Double) = if (p <= 0) lo else if (p >= 1) hi else x0 + g * tan(PI * (p - 0.5))
@@ -356,7 +356,7 @@ object TDist : Dist("t", L("t de Student", "Student's t"), Kind.CONTINUOUS, list
         override fun pdf(x: Double) = exp(
             lnGamma((v + 1) / 2) - lnGamma(v / 2) - 0.5 * ln(v * PI) - ((v + 1) / 2) * ln(1 + x * x / v)
         )
-        // P(X ≥ |x|); cerca de 0 se usa la forma complementaria para no perder precisión
+        // P(X ≥ |x|); near 0 the complementary form keeps precision
         private fun tail(x: Double) = if (x * x < v) 0.5 * (1 - betaI(x * x / (v + x * x), 0.5, v / 2))
         else 0.5 * betaI(v / (v + x * x), v / 2, 0.5)
         override fun cdf(x: Double) = if (x < 0) tail(x) else 1 - tail(x)
@@ -455,7 +455,7 @@ object WeibullDist : Dist("weibull", same("Weibull"), Kind.CONTINUOUS, listOf(Pa
     )
 }
 
-// ───────────────────────────── Discretas ─────────────────────────────
+// ───────────────────────────── Discrete ─────────────────────────────
 
 object BernoulliDist : Dist("bern", same("Bernoulli"), Kind.DISCRETE, listOf(Param("p", "0.5"))) {
     override val notation = "X~Bern(p)"
@@ -620,7 +620,7 @@ object NegBin1Dist : Dist("nb1", L("Binomial negativa (I)", "Negative Binomial (
             ?: req(p[1] > 0 && p[1] <= 1, "p debe estar en (0, 1].", "p must be in (0, 1].")
     override fun model(p: DoubleArray) = nb1Model(p[0], p[1])
 
-    /** Número de fracasos antes del r-ésimo éxito (x = 0, 1, 2, …). */
+    /** Number of failures before the r-th success (x = 0, 1, 2, …). */
     fun nb1Model(r: Double, pr: Double) = object : Discrete() {
         override val lo = 0L
         override val hi = if (pr == 1.0) 0L else Long.MAX_VALUE
@@ -657,7 +657,7 @@ object NegBin2Dist : Dist("nb2", L("Binomial negativa (II)", "Negative Binomial 
             ?: req(p[1] > 0 && p[1] <= 1, "p debe estar en (0, 1].", "p must be in (0, 1].")
     override fun model(p: DoubleArray) = nb2Model(p[0].toLong(), p[1])
 
-    /** Ensayo en que ocurre el r-ésimo éxito (x = r, r+1, …): X = Y + r con Y ~ NB(I). */
+    /** Trial on which the r-th success occurs (x = r, r+1, …): X = Y + r with Y ~ NB(I). */
     fun nb2Model(r: Long, pr: Double) = object : Discrete() {
         val y = NegBin1Dist.nb1Model(r.toDouble(), pr)
         override val lo = r
@@ -740,7 +740,7 @@ object DUniformDist : Dist("dunif", L("Uniforme discreta", "Discrete Uniform"), 
     )
 }
 
-/** Mismo orden que el menú: continuas y luego discretas, alfabético. */
+/** Same order as the menu: continuous, then discrete, alphabetical. */
 val ALL_DISTS: List<Dist> = listOf(
     BetaDist, CauchyDist, ChiSqDist, ExpDist, FDist, GammaDist, LogNormalDist, NormalDist, ParetoDist, TDist,
     UniformDist, WeibullDist,

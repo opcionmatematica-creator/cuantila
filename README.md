@@ -2,9 +2,7 @@
 
 **Probability distribution calculator for Android and iPhone** — Kotlin Multiplatform + Compose Multiplatform.
 The UI, the chart and all the math live in `shared/src/commonMain` and are identical on both platforms.
-The app is available in **English** and **Spanish** (it follows the device language; change it in the ⋮ menu).
-
-*Versión en español más abajo.*
+The app is in **English**, with an optional **Spanish** translation (⋮ menu → Language).
 
 ## Features
 - **21 distributions.**
@@ -31,7 +29,7 @@ Requires JDK 21 and Android SDK platform 37.1. On Xiaomi phones enable *Develope
 ## Verify the math
 ```
 ./gradlew :shared:jvmTest                            # writes /tmp/cuantila-dump.csv
-python3 tools/verificar.py /tmp/cuantila-dump.csv    # compares against SciPy
+python3 tools/verify.py /tmp/cuantila-dump.csv       # compares against SciPy
 ```
 1282 values (CDF, survival, quantiles, densities, mean, variance, skewness, kurtosis) match SciPy with a worst relative error of 2·10⁻¹¹.
 
@@ -50,16 +48,6 @@ With a free Apple ID the app runs on your own iPhone for 7 days; TestFlight and 
 - `shared/src/commonMain/kotlin/app/cuantila/ui/` — screens, chart and state. `i18n/` — languages and settings.
 - `shared/src/{androidMain,iosMain}` — formula viewer (WebView / WKWebView) and settings storage.
 - `androidApp/` — Android activity and icon. `iosApp/` — iOS app (SwiftUI hosting Compose).
-- `diseno/logo.svg` — logo. `tools/` — numerical verification and iOS icon generator.
+- `design/logo.svg` — logo. `tools/` — numerical verification and iOS icon generator.
 
 MathJax 3.2.2 is bundled under the Apache 2.0 license (`shared/src/commonMain/composeResources/files/MATHJAX-LICENSE.txt`).
-
----
-
-## Español
-
-Calculadora de distribuciones de probabilidad para Android e iPhone, en inglés y español.
-Incluye 21 distribuciones, probabilidades con igualdad por defecto, intervalo entre cota inferior y superior,
-cálculo inverso, gráfica interactiva (f(x) y F(x)), fórmulas con la función generadora de momentos y su condición sobre t,
-momentos (asimetría, curtosis, E(Xᵏ)) y aproximación normal con corrección por continuidad.
-Las instrucciones para compilar están arriba.

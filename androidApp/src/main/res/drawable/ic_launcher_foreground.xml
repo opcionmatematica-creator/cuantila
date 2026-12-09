@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Área entre dos cotas -->
+    <!-- Area between two bounds -->
     <path android:fillColor="#FF8A80"
         android:pathData="M46,72 L46,41 C49,35.5 51,34 54,34 C57,34 59,35.5 62,41 L62,72 Z" />
-    <!-- Campana -->
+    <!-- Bell curve -->
     <path android:strokeColor="#FFFFFF" android:strokeWidth="4.5" android:strokeLineCap="round"
         android:pathData="M22,72 C38,72 42,34 54,34 C66,34 70,72 86,72" />
-    <!-- Eje -->
+    <!-- Axis -->
     <path android:strokeColor="#FFFFFF" android:strokeWidth="3" android:strokeLineCap="round"
         android:pathData="M20,73.5 L88,73.5" />
 </vector>

@@ -20,5 +20,5 @@ actual fun MathView(html: String, modifier: Modifier) {
 
 @Composable
 actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
-    // iOS usa el botón ← de la barra superior.
+    // iOS uses the ← button in the top bar.
 }

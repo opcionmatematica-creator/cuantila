@@ -8,7 +8,7 @@ import kotlin.math.ln
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Funciones especiales en Kotlin puro (sin dependencias de plataforma). */
+/** Special functions in pure Kotlin (no platform dependencies). */
 object Special {
     private const val EPS = 1e-15
     private const val FPMIN = 1e-300
@@ -20,7 +20,7 @@ object Special {
         -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7,
     )
 
-    /** ln Γ(x) para x > 0 (Lanczos g = 7). */
+    /** ln Γ(x) for x > 0 (Lanczos, g = 7). */
     fun lnGamma(x: Double): Double {
         if (x < 0.5) return ln(PI / abs(sin(PI * x))) - lnGamma(1.0 - x)
         val z = x - 1.0
@@ -34,18 +34,18 @@ object Special {
 
     fun lnBeta(a: Double, b: Double): Double = lnGamma(a) + lnGamma(b) - lnGamma(a + b)
 
-    /** ln C(n, k) con n y k reales (vía Γ). */
+    /** ln C(n, k) for real n and k (via Γ). */
     fun lnChoose(n: Double, k: Double): Double =
         lnGamma(n + 1) - lnGamma(k + 1) - lnGamma(n - k + 1)
 
-    /** Función gamma incompleta regularizada inferior P(a, x). */
+    /** Regularized lower incomplete gamma function P(a, x). */
     fun gammaP(a: Double, x: Double): Double {
         if (x <= 0) return 0.0
         if (x.isInfinite()) return 1.0
         return if (x < a + 1) gammaSeries(a, x) else 1.0 - gammaCf(a, x)
     }
 
-    /** Función gamma incompleta regularizada superior Q(a, x) = 1 − P(a, x). */
+    /** Regularized upper incomplete gamma function Q(a, x) = 1 − P(a, x). */
     fun gammaQ(a: Double, x: Double): Double {
         if (x <= 0) return 1.0
         if (x.isInfinite()) return 0.0
@@ -85,7 +85,7 @@ object Special {
         return exp(-x + a * ln(x) - lnGamma(a)) * h
     }
 
-    /** Función beta incompleta regularizada I_x(a, b). */
+    /** Regularized incomplete beta function I_x(a, b). */
     fun betaI(x: Double, a: Double, b: Double): Double {
         if (x <= 0) return 0.0
         if (x >= 1) return 1.0
@@ -125,16 +125,16 @@ object Special {
         return h
     }
 
-    /** Φ(z): CDF normal estándar, precisa en ambas colas. */
+    /** Φ(z): standard normal CDF, accurate in both tails. */
     fun phi(z: Double): Double =
         if (z < 0) 0.5 * gammaQ(0.5, z * z / 2) else 1.0 - 0.5 * gammaQ(0.5, z * z / 2)
 
-    /** 1 − Φ(z), precisa en la cola derecha. */
+    /** 1 − Φ(z), accurate in the right tail. */
     fun phiC(z: Double): Double = phi(-z)
 
     /**
-     * Raíz de una función monótona g en [lo, hi] por bisección.
-     * Se asume que g(lo) y g(hi) tienen signos opuestos.
+     * Root of a monotone function g on [lo, hi] by bisection.
+     * g(lo) and g(hi) are assumed to have opposite signs.
      */
     fun bisect(lo0: Double, hi0: Double, g: (Double) -> Double): Double {
         var lo = lo0

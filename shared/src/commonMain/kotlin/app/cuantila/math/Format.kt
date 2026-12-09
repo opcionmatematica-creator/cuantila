@@ -10,7 +10,7 @@ import kotlin.math.pow
 import kotlin.math.roundToLong
 
 object Fmt {
-    /** Número con [d] decimales fijos; notación científica si es muy pequeño o muy grande. */
+    /** Number with [d] fixed decimals; scientific notation when very small or very large. */
     fun num(x: Double, d: Int = Settings.decimals): String {
         if (x.isNaN()) return tr("no existe", "does not exist")
         if (x == Double.POSITIVE_INFINITY) return "∞"
@@ -37,7 +37,7 @@ object Fmt {
         return fixed(m, d - 1) + "e" + e
     }
 
-    /** Valor de eje: sin ceros sobrantes. */
+    /** Axis label: no trailing zeros. */
     fun axis(x: Double): String {
         if (x == 0.0) return "0"
         val ax = abs(x)

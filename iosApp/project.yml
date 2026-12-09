@@ -1,4 +1,4 @@
-# Proyecto de Xcode para Cuantila. En un Mac: brew install xcodegen && xcodegen
+# Xcode project for Cuantila. On a Mac: brew install xcodegen && xcodegen
 name: Cuantila
 options:
   bundleIdPrefix: app.cuantila
@@ -18,7 +18,7 @@ targets:
         OTHER_LDFLAGS: ["-framework", "Shared"]
         FRAMEWORK_SEARCH_PATHS: ["$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"]
     preBuildScripts:
-      - name: Compilar Kotlin (shared)
+      - name: Build Kotlin (shared)
         basedOnDependencyAnalysis: false
         script: |
           cd "$SRCROOT/.."

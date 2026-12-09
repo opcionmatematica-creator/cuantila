@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import Shared
 
-/// Envuelve la interfaz de Compose (la misma de Android).
+/// Hosts the Compose UI (the same one used on Android).
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         MainViewControllerKt.MainViewController()

@@ -14,7 +14,7 @@ kotlin {
         minSdk = 26
         androidResources { enable = true }
     }
-    // Escritorio: solo para pruebas numéricas en el PC
+    // Desktop JVM target: only used for numerical tests
     jvm()
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
         target.binaries.framework {

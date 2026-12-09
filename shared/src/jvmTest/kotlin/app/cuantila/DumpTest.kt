@@ -6,7 +6,7 @@ import app.cuantila.math.Discrete
 import java.io.File
 import kotlin.test.Test
 
-/** Escribe valores calculados para compararlos con SciPy (tools/verificar.py). */
+/** Writes computed values to compare them with SciPy (tools/verify.py). */
 class DumpTest {
     private val cases = mapOf(
         "beta" to listOf(doubleArrayOf(2.0, 3.0), doubleArrayOf(0.5, 0.5)),

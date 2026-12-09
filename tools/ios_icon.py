@@ -1,8 +1,9 @@
-"""Genera el ícono PNG de iOS (1024 px) con las mismas curvas que diseno/logo.svg."""
+"""Generates the iOS PNG icon (1024 px) with the same curves as design/logo.svg.
+Usage: python3 tools/ios_icon.py iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/icon-1024.png"""
 import sys
 from PIL import Image, ImageDraw
 
-S, K = 1024, 4                      # se dibuja 4x y se reduce (antialias)
+S, K = 1024, 4                      # drawn at 4x and downscaled (antialiasing)
 f = S * K / 108
 
 def cubic(p0, p1, p2, p3, n=80):

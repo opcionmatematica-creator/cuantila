@@ -17,23 +17,23 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/** Tipo de probabilidad que se calcula. Por defecto, con igualdad (≤). */
+/** Probability type to compute. Inclusive (≤) by default. */
 enum class ProbType { LE, GE, LT, GT, EQ, TWO_SIDED, BETWEEN }
 
 enum class Source { X, PROB }
 
-/** Región que se colorea en la gráfica. */
+/** Region shaded in the chart. */
 sealed class Region {
     data object None : Region()
-    /** Continua: intervalo [a, b] (pueden ser ±∞). */
+    /** Continuous: interval [a, b] (may be ±∞). */
     data class Interval(val a: Double, val b: Double) : Region()
-    /** Continua: dos colas (−∞, −c] ∪ [c, ∞). */
+    /** Continuous: two tails (−∞, −c] ∪ [c, ∞). */
     data class Tails(val c: Double) : Region()
-    /** Discreta: enteros k0..k1. */
+    /** Discrete: integers k0..k1. */
     data class Ints(val k0: Long, val k1: Long) : Region()
 }
 
-/** Nota bajo el resultado; se traduce al mostrarla. */
+/** Note under the result; translated when displayed. */
 private class Note(val es: String, val en: String, val value: Double) {
     override fun toString() = tr(es, en) + Fmt.num(value)
 }
@@ -42,14 +42,14 @@ class CalcState {
     var dist by mutableStateOf<Dist?>(null)
         private set
     val params = mutableStateListOf<String>()
-    /** Valores de entrada. En el intervalo, x1 = cota inferior y x2 = cota superior. */
+    /** Inputs. In the interval, x1 = lower bound and x2 = upper bound. */
     var x by mutableStateOf("")
         private set
     var x1 by mutableStateOf("")
         private set
     var x2 by mutableStateOf("")
         private set
-    /** Probabilidad que escribe el usuario (si source = PROB). */
+    /** Probability typed by the user (when source = PROB). */
     var probInput by mutableStateOf("")
         private set
     private var probValue by mutableStateOf<Double?>(null)
@@ -57,7 +57,7 @@ class CalcState {
         private set
     var source by mutableStateOf(Source.X)
         private set
-    /** Solo discretas en el intervalo: incluir cada cota. */
+    /** Discrete interval only: whether each bound is included. */
     var includeLower by mutableStateOf(true)
         private set
     var includeUpper by mutableStateOf(true)
@@ -69,10 +69,10 @@ class CalcState {
     var region by mutableStateOf<Region>(Region.None)
         private set
     private var notes by mutableStateOf<List<Note>>(emptyList())
-    /** Notas: probabilidad exacta (discretas al invertir) y aproximación normal. */
+    /** Notes: exact probability (discrete inverse) and normal approximation. */
     val noteLines: List<String> get() = notes.map { it.toString() }
 
-    /** Texto del campo de probabilidad: lo escrito, o el resultado con los decimales actuales. */
+    /** Probability field text: what the user typed, or the result with the current decimals. */
     val prob: String get() = if (source == Source.PROB) probInput else probValue?.let { Fmt.num(it) } ?: ""
 
     fun select(d: Dist) {
@@ -110,7 +110,7 @@ class CalcState {
         }
     }
 
-    /** P(X=x) no se puede invertir: la probabilidad no es editable. */
+    /** P(X=x) cannot be inverted: the probability is not editable. */
     val probEditable get() = type != ProbType.EQ
 
     fun onParam(i: Int, v: String) { params[i] = v; recompute() }
@@ -157,7 +157,7 @@ class CalcState {
         else if (type == ProbType.BETWEEN) { x1 = ""; x2 = "" } else x = ""
     }
 
-    // x → probabilidad
+    // x → probability
     private fun forward(m: Model) {
         if (type == ProbType.BETWEEN) {
             val av = Fmt.parse(x1); val bv = Fmt.parse(x2)
@@ -177,7 +177,7 @@ class CalcState {
             ProbType.GE, ProbType.GT -> m.sf(xv) to Region.Interval(xv, Double.POSITIVE_INFINITY)
             ProbType.TWO_SIDED -> min(1.0, 2 * m.sf(abs(xv))) to Region.Tails(abs(xv))
             ProbType.EQ -> 0.0 to Region.None
-            ProbType.BETWEEN -> error("no aplica")
+            ProbType.BETWEEN -> error("not applicable")
         }
         is Discrete -> {
             val fl = Discrete.floorL(xv); val ce = Discrete.ceilL(xv)
@@ -187,7 +187,7 @@ class CalcState {
                 ProbType.GE -> m.sfInt(ce) to Region.Ints(ce, m.hi)
                 ProbType.GT -> m.sfInt(fl + 1) to Region.Ints(fl + 1, m.hi)
                 ProbType.EQ -> m.pmf(xv) to (if (fl == ce) Region.Ints(fl, fl) else Region.None)
-                else -> error("no aplica")
+                else -> error("not applicable")
             }
         }
     }
@@ -196,7 +196,7 @@ class CalcState {
         is Continuous -> {
             if (bv < av) 0.0 to Region.None
             else {
-                // Restar en la cola más precisa
+                // Subtract in the more accurate tail
                 val pr = if (av > m.quantile(0.5)) m.sf(av) - m.sf(bv) else m.cdf(bv) - m.cdf(av)
                 max(0.0, pr) to Region.Interval(av, bv)
             }
@@ -209,7 +209,7 @@ class CalcState {
         }
     }
 
-    // probabilidad → x
+    // probability → x
     private fun inverse(m: Model) {
         val pv = Fmt.parse(probInput)
         if (pv == null || pv < 0 || pv > 1) {
@@ -218,7 +218,7 @@ class CalcState {
             return
         }
         if (type == ProbType.BETWEEN) {
-            // Intervalo central: deja (1 − p)/2 en cada cola
+            // Central interval: leaves (1 − p)/2 in each tail
             val tail = (1 - pv) / 2
             when (m) {
                 is Continuous -> {
@@ -264,7 +264,7 @@ class CalcState {
         }
     }
 
-    /** Aproximación normal con corrección por continuidad para el suceso k0..k1. */
+    /** Normal approximation with continuity correction for the event k0..k1. */
     private fun addNormalApprox(m: Discrete) {
         val r = region as? Region.Ints ?: return
         val sd = sqrt(m.variance)
@@ -284,7 +284,7 @@ class CalcState {
         val mu = m.mean; val v = m.variance
         val m3 = m.skewness * sd * sd * sd
         val m4 = (m.exKurtosis + 3) * v * v
-        // Momentos respecto al origen: E(X^k) = M^(k)(0)
+        // Raw moments: E(X^k) = M^(k)(0)
         val e2 = v + mu * mu
         val e3 = m3 + 3 * mu * v + mu * mu * mu
         val e4 = m4 + 4 * mu * m3 + 6 * mu * mu * v + mu * mu * mu * mu

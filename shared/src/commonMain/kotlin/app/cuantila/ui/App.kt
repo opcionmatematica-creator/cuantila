@@ -71,7 +71,7 @@ fun App() {
         val state = remember { CalcState() }
         var screen by remember { mutableStateOf(Screen.MAIN) }
         var dialog by remember { mutableStateOf<Dialog?>(null) }
-        // Relee los textos al cambiar idioma o decimales
+        // Re-read texts when the language or decimals change
         @Suppress("UNUSED_VARIABLE") val lang = Settings.lang
         @Suppress("UNUSED_VARIABLE") val dec = Settings.decimals
 
@@ -214,7 +214,7 @@ private fun Home(modifier: Modifier) {
     }
 }
 
-/** Logo: campana con el área entre dos cotas. */
+/** Logo: bell curve with the area between two bounds. */
 @Composable
 fun LogoMark(modifier: Modifier) {
     androidx.compose.foundation.Canvas(modifier) {
@@ -244,7 +244,7 @@ private fun Calculator(state: CalcState, modifier: Modifier) {
     var cdfMode by remember(d) { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
         Spacer(Modifier.height(18.dp))
-        // Parámetros: dos por fila (la hipergeométrica: n arriba; N y M abajo)
+        // Parameters: two per row (hypergeometric: n on top; N and M below)
         val idx = d.params.indices.toList()
         val rows = if (idx.size == 3) listOf(listOf(0), listOf(1, 2)) else idx.chunked(2)
         rows.forEach { row ->
@@ -399,8 +399,8 @@ private fun NumberBox(value: String, color: Color, editable: Boolean, onChange: 
 }
 
 /**
- * Barra inferior adaptable: elige un solo tamaño de letra para que las tres
- * etiquetas quepan en una línea en cualquier ancho de pantalla.
+ * Responsive bottom bar: picks a single font size so all three labels
+ * fit on one line at any screen width.
  */
 @Composable
 private fun BottomBar(items: List<Pair<String, () -> Unit>>) {

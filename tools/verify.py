@@ -1,5 +1,5 @@
-"""Compara los cálculos de Cuantila (volcados por DumpTest) con SciPy.
-Uso: ./gradlew :shared:jvmTest && python tools/verificar.py /tmp/cuantila-dump.csv"""
+"""Compares Cuantila's results (dumped by DumpTest) against SciPy.
+Usage: ./gradlew :shared:jvmTest && python3 tools/verify.py /tmp/cuantila-dump.csv"""
 import csv, math, sys
 from scipy import stats
 
@@ -36,7 +36,7 @@ for r in csv.DictReader(open(sys.argv[1])):
         "skew": lambda: float(D.stats(moments="s")), "kurt": lambda: float(D.stats(moments="k")),
         "ppf": lambda: D.ppf(a), "isf": lambda: D.isf(a), "ppfd": lambda: D.ppf(a),
         "cdf": lambda: D.cdf(a),
-        "sf": lambda: (D.sf(a - 1) if disc else D.sf(a)),  # Cuantila: P(X ≥ x)
+        "sf": lambda: (D.sf(a - 1) if disc else D.sf(a)),  # Cuantila: sf(x) = P(X ≥ x)
         "pdf": lambda: D.pdf(a), "pmf": lambda: D.pmf(a),
     }[f]()
     n += 1
@@ -45,6 +45,6 @@ for r in csv.DictReader(open(sys.argv[1])):
     err = abs(v - ref) / max(abs(ref), 1e-12) if abs(ref) > 1e-12 else abs(v - ref)
     worst = max(worst, err)
     if err > 1e-8: bad.append((r["dist"], r["params"], f, a, v, ref, err))
-print(f"{n} valores comparados; peor error relativo {worst:.2e}")
-for b in bad: print("DIFERENCIA", b)
+print(f"{n} values compared; worst relative error {worst:.2e}")
+for b in bad: print("MISMATCH", b)
 sys.exit(1 if bad else 0)
