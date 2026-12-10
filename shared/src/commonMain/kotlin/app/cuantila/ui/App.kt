@@ -61,7 +61,7 @@ import app.cuantila.math.ALL_DISTS
 import app.cuantila.math.Dist
 import app.cuantila.math.Fmt
 
-const val APP_VERSION = "1.2"
+const val APP_VERSION = "1.3"
 
 private enum class Screen { MAIN, FORMULAS }
 private enum class Dialog { HELP, ABOUT, MOMENTS, LANGUAGE, DECIMALS }
