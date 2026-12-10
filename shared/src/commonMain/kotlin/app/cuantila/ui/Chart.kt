@@ -12,7 +12,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -258,6 +257,37 @@ private fun DrawScope.drawCdf(
     }
     // Guide line at y = 1
     drawLine(Palette.axis.copy(alpha = 0.3f), Offset(left, py(1.0)), Offset(px(f.xMax), py(1.0)), 2f)
+    // Event region shaded under the curve, as in the f(x) view
+    val xLo = f.xMin; val xHi = f.xMax
+    fun shadeContinuous(c: Continuous, a: Double, b: Double) {
+        val xs = max(a, xLo); val xe = min(b, xHi)
+        if (!(xe > xs)) return
+        val n = 200
+        val path = Path().apply { moveTo(px(xs), bottom) }
+        for (i in 0..n) {
+            val x = xs + (xe - xs) * i / n
+            path.lineTo(px(x), py(c.cdf(x)))
+        }
+        path.lineTo(px(xe), bottom); path.close()
+        drawPath(path, Palette.shade)
+    }
+    when (region) {
+        is Region.Interval -> if (m is Continuous) shadeContinuous(m, region.a, region.b)
+        is Region.Tails -> if (m is Continuous) {
+            shadeContinuous(m, Double.NEGATIVE_INFINITY, -region.c)
+            shadeContinuous(m, region.c, Double.POSITIVE_INFINITY)
+        }
+        is Region.Ints -> if (m is Discrete) {
+            // F is a step function: F(x) = F(k) on [k, k+1)
+            val s = max(region.k0, (xLo + 0.5).toLong()); val e = min(region.k1, (xHi - 0.5).toLong())
+            for (k in s..e) {
+                val x0 = px(k.toDouble()); val x1 = px(k + 1.0).coerceAtMost(px(xHi))
+                val y = py(m.cdfInt(k))
+                if (x1 > x0) drawRect(Palette.shade, Offset(x0, y), Size(x1 - x0, bottom - y))
+            }
+        }
+        else -> {}
+    }
     when (m) {
         is Continuous -> {
             val n = 400
@@ -278,53 +308,6 @@ private fun DrawScope.drawCdf(
                 drawCircle(c, 6f, Offset(px(k.toDouble()), y))
             }
         }
-    }
-    // Event probability. In the CDF view a probability is a HEIGHT, not an area:
-    // P(a ≤ X ≤ b) = F(b) − F(a⁻). It is shown as a bar on the y axis from F(a⁻) to F(b),
-    // with dashed guides from the curve to the axis and the curve between a and b highlighted.
-    val xLo = f.xMin; val xHi = f.xMax
-    val dash = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))
-    fun guide(x: Double, y: Double) {
-        val xc = x.coerceIn(xLo, xHi)
-        drawLine(Palette.accent, Offset(px(xc), py(y)), Offset(left, py(y)), 3f, pathEffect = dash)
-    }
-    fun bar(lo: Double, hi: Double) {
-        if (hi > lo) drawRect(Palette.shadeSolid, Offset(left, py(hi)), Size(18f, py(lo) - py(hi)))
-    }
-    fun continuousEvent(c: Continuous, a: Double, b: Double) {
-        val lo = if (a.isFinite()) c.cdf(a) else 0.0
-        val hi = if (b.isFinite()) c.cdf(b) else 1.0
-        if (!(hi > lo)) return
-        val xs = max(a, xLo); val xe = min(b, xHi)
-        if (xe > xs) {
-            val n = 200
-            val seg = Path()
-            for (i in 0..n) {
-                val x = xs + (xe - xs) * i / n
-                if (i == 0) seg.moveTo(px(x), py(c.cdf(x))) else seg.lineTo(px(x), py(c.cdf(x)))
-            }
-            drawPath(seg, Palette.accent, style = Stroke(width = 8f))
-        }
-        if (a.isFinite()) guide(a, lo)
-        if (b.isFinite()) guide(b, hi)
-        bar(lo, hi)
-    }
-    when (region) {
-        is Region.Interval -> if (m is Continuous) continuousEvent(m, region.a, region.b)
-        is Region.Tails -> if (m is Continuous) {
-            continuousEvent(m, Double.NEGATIVE_INFINITY, -region.c)
-            continuousEvent(m, region.c, Double.POSITIVE_INFINITY)
-        }
-        is Region.Ints -> if (m is Discrete) {
-            val lo = if (region.k0 <= m.lo) 0.0 else m.cdfInt(region.k0 - 1)
-            val hi = if (region.k1 == Long.MAX_VALUE) 1.0 else m.cdfInt(region.k1)
-            if (hi > lo) {
-                if (region.k0 > m.lo) guide(region.k0.toDouble(), lo)
-                if (region.k1 != Long.MAX_VALUE) guide(region.k1.toDouble(), hi)
-                bar(lo, hi)
-            }
-        }
-        else -> {}
     }
     // Event bounds
     val marks = when (region) {
