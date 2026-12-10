@@ -6,7 +6,6 @@ import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /** Special functions in pure Kotlin (no platform dependencies). */
 object Special {
@@ -129,9 +128,6 @@ object Special {
     fun phi(z: Double): Double =
         if (z < 0) 0.5 * gammaQ(0.5, z * z / 2) else 1.0 - 0.5 * gammaQ(0.5, z * z / 2)
 
-    /** 1 − Φ(z), accurate in the right tail. */
-    fun phiC(z: Double): Double = phi(-z)
-
     /**
      * Root of a monotone function g on [lo, hi] by bisection.
      * g(lo) and g(hi) are assumed to have opposite signs.
@@ -150,6 +146,4 @@ object Special {
     }
 
     fun isInteger(x: Double): Boolean = x == floor(x) && x.isFinite()
-
-    fun sqrtSafe(x: Double): Double = if (x <= 0) 0.0 else sqrt(x)
 }
